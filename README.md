@@ -1,25 +1,26 @@
-# 361Zip
+<p align="center"><img src="assets/logo.png" width="160" alt="361Zip Logo"></p>
 
-> 极速、安全、纯净的桌面压缩软件 —— 蓝白渐变 + 拉链徽标，致敬 360 压缩与 WinRAR 的经典交互，内核采用 7-Zip 26.06。
+<h1 align="center">361Zip</h1>
 
-[![Release](https://img.shields.io/github/v/release/looomix/361Zip?display_name=tag&style=for-the-badge&color=1e7afa)](https://github.com/looomix/361Zip/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/looomix/361Zip/build.yml?style=for-the-badge&label=build)](https://github.com/looomix/361Zip/actions/workflows/build.yml)
-[![License](https://img.shields.io/github/license/looomix/361Zip?style=for-the-badge&color=ff8016)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0b5cff?style=for-the-badge)
+<p align="center"><b>极速 · 安全 · 纯净</b><br>开源、免费、无广告、无账号、完全本地离线的桌面压缩软件，内置 7-Zip 26.06 内核。</p>
 
-- **项目主页**：<https://github.com/looomix/361Zip>
-- **问题反馈 / 联系邮箱**：<wu011111@gmail.com>
+<p align="center">
+  <a href="https://github.com/looomix/361Zip/releases"><img alt="Release" src="https://img.shields.io/github/v/release/looomix/361Zip?display_name=tag&style=for-the-badge&color=1e7afa"></a>
+  <a href="https://github.com/looomix/361Zip/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/looomix/361Zip/build.yml?style=for-the-badge&label=build"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/looomix/361Zip?style=for-the-badge&color=ff8016"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0b5cff?style=for-the-badge">
+</p>
 
 361Zip 是一款**开源、免费、无广告、无账号、完全本地离线**的压缩文件管理器。
 界面使用 Kotlin + Compose Multiplatform 桌面端原生渲染，压缩与解压由内置的 **7-Zip 26.06** 内核完成，
-安装包自带内核，无需另装 WinRAR / 7-Zip 即可使用。
+安装包自带内核，无需另装其他压缩软件即可使用。
 
 ---
 
 ## 功能特性
 
 ### 浏览与管理
-- 经典双栏风格：顶部品牌头 + 菜单栏 + 大图标工具栏 + 左侧导航栏 + 右侧文件列表 + 底部状态栏
+- 桌面端布局：顶部品牌头 + 菜单栏 + 大图标工具栏 + 左侧导航栏 + 右侧文件列表 + 底部状态栏
 - 打开压缩包即可像文件夹一样浏览：地址栏路径胶囊、前进 / 后退 / 上一级、输入路径直达
 - 列表支持按 **名称 / 大小 / 类型 / 修改时间** 排序，支持实时搜索筛选
 - 双击文件夹进入、双击压缩包直接打开、文件类型彩色徽标
@@ -86,7 +87,7 @@
 | **创建 / 追加** | `7z`、`zip`（ZIP 支持 AES-256 加密；7Z 支持加密文件名） |
 | **解压 / 列表 / 测试** | `7z`、`zip`、`rar`、`rar5`、`tar`、`gz`、`bz2`、`xz`、`zst`、`iso`、`cab`、`wim`、`tgz`、`tbz2`、`txz` 等 7-Zip 支持的全部格式 |
 
-> ⚠️ **RAR 说明**：受 unRAR 许可限制，361Zip 仅支持**解压** RAR / RAR5，不支持创建或修改 RAR 压缩包；如需创建 RAR 请使用官方 WinRAR。
+> ⚠️ **RAR 说明**：受 unRAR 许可限制，361Zip 仅支持**解压** RAR / RAR5，不支持创建或修改 RAR 压缩包；如需创建 RAR 压缩包，请使用支持 RAR 创建的外部工具。
 
 ---
 
@@ -154,6 +155,8 @@ gradle createDistributable
 
 ```
 361Zip/
+├── assets/
+│   └── logo.png                             # README 展示品牌 Logo（由 scripts/make_icon.py 生成）
 ├── build.gradle.kts                         # Compose Desktop 构建与打包配置
 ├── scripts/
 │   ├── fetch-7zip.sh / fetch-7zip.ps1       # 下载并校验官方 7-Zip 26.06 内核
