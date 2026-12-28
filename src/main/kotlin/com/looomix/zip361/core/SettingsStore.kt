@@ -9,9 +9,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Properties
 
-class SettingsStore {
-
-    private val settingsFile: Path = Platform.appDataDir.resolve("settings.properties")
+class SettingsStore(
+    private val settingsFile: Path = Platform.appDataDir.resolve("settings.properties"),
+    private val allowLegacyMigration: Boolean = true
+) {
 
     /** Non-null when the last load had to recover from a damaged settings file. */
     var lastNotice: String? = null
@@ -38,7 +39,7 @@ class SettingsStore {
         }
 
         // One-time migration from the 365Zip version or earlier preference storage.
-        val migrated = loadLegacy()
+        val migrated = if (allowLegacyMigration) loadLegacy() else null
         if (migrated != null) {
             runCatching { writeFile(migrated) }
             return migrated
@@ -46,9 +47,7 @@ class SettingsStore {
         return AppSettings()
     }
 
-    fun save(settings: AppSettings) {
-        writeFile(settings)
-    }
+    fun save(settings: AppSettings): Boolean = writeFile(settings)
 
     private fun parse(props: Properties): AppSettings {
         val get = { key: String -> props.getProperty(key) }
@@ -155,8 +154,9 @@ class SettingsStore {
         return null
     }
 
-    private fun writeFile(settings: AppSettings) {
-        runCatching {
+    private fun writeFile(settings: AppSettings): Boolean {
+        val tmp = settingsFile.resolveSibling("settings.properties.tmp")
+        return try {
             Files.createDirectories(settingsFile.parent)
             val props = Properties()
             props.setProperty("theme", settings.theme.name)
@@ -171,15 +171,18 @@ class SettingsStore {
             settings.windowX?.let { props.setProperty("windowX", it.toString()) }
             settings.windowY?.let { props.setProperty("windowY", it.toString()) }
             props.setProperty("windowMaximized", settings.windowMaximized.toString())
-            val tmp = settingsFile.resolveSibling("settings.properties.tmp")
             Files.newOutputStream(tmp).use { out ->
                 props.store(out, "361Zip settings")
             }
-            runCatching {
+            try {
                 Files.move(tmp, settingsFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            }.recoverCatching {
+            } catch (_: Exception) {
                 Files.move(tmp, settingsFile, StandardCopyOption.REPLACE_EXISTING)
             }
+            true
+        } catch (_: Exception) {
+            runCatching { Files.deleteIfExists(tmp) }
+            false
         }
     }
 }

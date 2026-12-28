@@ -213,6 +213,9 @@ class ArchiveServiceTest {
         assertTrue(Formats.isArchiveName("x.7z"))
         assertFalse(Formats.isArchiveName("readme.txt"))
         assertEquals("photos", Formats.stripArchiveExtension("photos.tar.gz"))
+        assertEquals("backup", Formats.stripArchiveExtension("backup.7z.001"))
+        assertEquals("7Z 压缩包", Formats.typeLabel("backup.7z.001", false))
+        assertEquals("7Z", Formats.formatLabelForArchive(Paths.get("backup.7z.001")))
         assertEquals(FileKindValues.ARCHIVE, Formats.kindOf("a.zip", false))
         val s = AppSettings(recent = listOf("/a/b.zip"))
         assertNotNull(s)
@@ -224,16 +227,29 @@ class ArchiveServiceTest {
 
     @Test
     fun settingsStoreFallbackWorks() {
-        val store = SettingsStore()
-        val original = store.load()
-        val updated = original.copy(customEngine = "/tmp/example-7zz", openAfterExtract = true, confirmDelete = false)
-        store.save(updated)
-        val loaded = store.load()
-        assertEquals("/tmp/example-7zz", loaded.customEngine)
-        assertTrue(loaded.openAfterExtract)
-        assertFalse(loaded.confirmDelete)
-        store.save(original.copy(recent = original.recent))
-        store.save(original)
+        val tmp = Files.createTempDirectory("361zip-test-settings-")
+        try {
+            val file = tmp.resolve("settings.properties")
+            val store = SettingsStore(file, allowLegacyMigration = false)
+            val original = store.load()
+            val updated = original.copy(customEngine = "/tmp/example-7zz", openAfterExtract = true, confirmDelete = false)
+            assertTrue(store.save(updated), "设置应能写入临时目录")
+            val loaded = store.load()
+            assertEquals("/tmp/example-7zz", loaded.customEngine)
+            assertTrue(loaded.openAfterExtract)
+            assertFalse(loaded.confirmDelete)
+            assertEquals(null, store.lastNotice)
+
+            // A damaged settings file must be backed up and fall back to defaults with a notice.
+            file.writeText("theme=NOT_A_THEME\n")
+            val recovered = store.load()
+            assertEquals(AppSettings().theme, recovered.theme)
+            assertNotNull(store.lastNotice)
+            val backups = Files.list(tmp).use { st -> st.map { it.fileName.toString() }.filter { it.startsWith("settings.properties.corrupt-") }.toList() }
+            assertTrue(backups.isNotEmpty(), "损坏的设置文件应被备份: $backups")
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
     }
     @Test
     fun mixedFoldersCompressToArchiveRoot() {
@@ -361,6 +377,136 @@ class ArchiveServiceTest {
                 st.map { it.fileName.toString() }.filter { it.startsWith("mixvol") || it.startsWith(".361zip-") }.toList()
             }
             assertTrue(leftovers.isEmpty(), "被拒绝的分卷压缩不应留下半成品: $leftovers")
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun mixedFoldersWithDuplicateNamesRejectedSafely() {
+        val svc = service() ?: return
+        val tmp = Files.createTempDirectory("361zip-test-dupname-")
+        try {
+            val a = tmp.resolve("folderA").also { it.createDirectories() }.resolve("same.txt").also { it.writeText("alpha") }
+            val b = tmp.resolve("folderB").also { it.createDirectories() }.resolve("same.txt").also { it.writeText("beta") }
+            val zip = tmp.resolve("dup.zip")
+            val ex = assertFailsWith<ArchiveException> {
+                svc.compress(zip, listOf(a, b), CompressionOptions(ArchiveFormat.ZIP, CompressionLevel.FAST))
+            }
+            assertTrue(ex.message.orEmpty().contains("同名"), "应提示同名冲突: ${ex.message}")
+            assertFalse(Files.exists(zip), "被拒绝的压缩不应产生输出文件")
+            val leftovers = Files.list(tmp).use { st -> st.map { it.fileName.toString() }.filter { it.startsWith(".361zip-") }.toList() }
+            assertTrue(leftovers.isEmpty(), "不应留下临时文件: $leftovers")
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun outputInsideSourceOrEqualToSourceRejected() {
+        val svc = service() ?: return
+        val tmp = Files.createTempDirectory("361zip-test-outcheck-")
+        try {
+            val dir = tmp.resolve("payload").also { it.createDirectories() }
+            val data = dir.resolve("data.txt").also { it.writeText("hello") }
+            val inside = dir.resolve("out.zip")
+            val ex1 = assertFailsWith<ArchiveException> {
+                svc.compress(inside, listOf(dir), CompressionOptions(ArchiveFormat.ZIP, CompressionLevel.FAST))
+            }
+            assertTrue(ex1.message.orEmpty().contains("内部"), "输出在源文件夹内部应被拒绝: ${ex1.message}")
+            assertFalse(Files.exists(inside))
+
+            val source = tmp.resolve("same.txt").also { it.writeText("keep me") }
+            val ex2 = assertFailsWith<ArchiveException> {
+                svc.compress(source, listOf(source), CompressionOptions(ArchiveFormat.ZIP, CompressionLevel.FAST))
+            }
+            assertTrue(ex2.message.orEmpty().contains("相同"), "输出与源文件相同应被拒绝: ${ex2.message}")
+            assertEquals("keep me", Files.readString(source))
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun overwriteTypeConflictKeepsDestinationIntact() {
+        val svc = service() ?: return
+        val tmp = Files.createTempDirectory("361zip-test-typeconflict-")
+        try {
+            val base = tmp.resolve("src").also { it.createDirectories() }
+            val file = base.resolve("conflict").also { it.writeText("new file") }
+            val zip = tmp.resolve("type.zip")
+            svc.compress(zip, listOf(file), CompressionOptions(ArchiveFormat.ZIP, CompressionLevel.FAST))
+            val dest = tmp.resolve("dest").also { it.createDirectories() }
+            val keepDir = dest.resolve("conflict").also { it.createDirectories() }
+            val keep = keepDir.resolve("keep.txt").also { it.writeText("precious") }
+            val ex = assertFailsWith<ArchiveException> { svc.extract(zip, dest, overwrite = true) }
+            assertTrue(ex.message.orEmpty().contains("类型不同"), "应检测到文件/文件夹类型冲突: ${ex.message}")
+            assertTrue(Files.isDirectory(keepDir), "原有文件夹不应被文件覆盖")
+            assertEquals("precious", Files.readString(keep), "原有文件内容必须保持不变")
+            val leftovers = Files.list(tmp).use { st -> st.map { it.fileName.toString() }.filter { it.startsWith(".361zip-") }.toList() }
+            assertTrue(leftovers.isEmpty(), "失败后应清理暂存目录: $leftovers")
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun extractRefusesSymlinkInDestination() {
+        val svc = service() ?: return
+        val tmp = Files.createTempDirectory("361zip-test-symlink-")
+        try {
+            val build = tmp.resolve("build").also { it.createDirectories() }
+            val folder = build.resolve("link").also { it.createDirectories() }
+            folder.resolve("evil.txt").writeText("should stay inside archive")
+            val zip = tmp.resolve("sym.zip")
+            svc.compress(zip, listOf(folder), CompressionOptions(ArchiveFormat.ZIP, CompressionLevel.FAST))
+            val dest = tmp.resolve("dest").also { it.createDirectories() }
+            val outside = tmp.resolve("outside").also { it.createDirectories() }
+            val link = dest.resolve("link")
+            val linked = runCatching { Files.createSymbolicLink(link, outside) }.isSuccess
+            if (!linked) return
+            val ex = assertFailsWith<ArchiveException> { svc.extract(zip, dest, overwrite = false) }
+            assertTrue(ex.message.orEmpty().contains("符号链接"), "应阻止写入符号链接目录: ${ex.message}")
+            assertFalse(Files.exists(outside.resolve("evil.txt")), "不应通过符号链接写到目标目录之外")
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failedDeleteKeepsOriginalArchiveIntact() {
+        val svc = service() ?: return
+        val tmp = Files.createTempDirectory("361zip-test-delfail-")
+        try {
+            val sample = createSample(tmp)
+            val archive = tmp.resolve("protected.7z")
+            svc.compress(
+                archive, sample,
+                CompressionOptions(ArchiveFormat.SEVEN_ZIP, CompressionLevel.FAST, password = "RightPass7", encryptNames = true)
+            )
+            val before = Files.readAllBytes(archive)
+            val entry = svc.list(archive, "RightPass7").entries.first { !it.isDirectory }
+            assertFailsWith<ArchiveException> { svc.deleteEntries(archive, listOf(entry), "wrong-pass") }
+            assertTrue(before.contentEquals(Files.readAllBytes(archive)), "失败的删除不应修改原始压缩包")
+            val leftovers = Files.list(tmp).use { st -> st.map { it.fileName.toString() }.filter { it.startsWith(".361zip-") }.toList() }
+            assertTrue(leftovers.isEmpty(), "失败的删除应清理临时副本: $leftovers")
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteRejectsUnsupportedFormatsSafely() {
+        val svc = service() ?: return
+        val tmp = Files.createTempDirectory("361zip-test-delformat-")
+        try {
+            val rar = tmp.resolve("fake.rar").also { Files.write(it, byteArrayOf(1, 2, 3, 4)) }
+            val before = Files.readAllBytes(rar)
+            val ex = assertFailsWith<ArchiveException> {
+                svc.deleteEntries(rar, listOf(ArchiveEntry("a.txt", "a.txt", false, 1, 1, null, "", false, null, null)))
+            }
+            assertTrue(ex.message.orEmpty().contains("ZIP / 7Z"), "应给出格式限制提示: ${ex.message}")
+            assertTrue(before.contentEquals(Files.readAllBytes(rar)))
         } finally {
             tmp.toFile().deleteRecursively()
         }

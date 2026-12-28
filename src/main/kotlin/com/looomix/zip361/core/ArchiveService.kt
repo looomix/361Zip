@@ -3,6 +3,7 @@ package com.looomix.zip361.core
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.SimpleFileVisitor
@@ -182,6 +183,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
     }
 
     private fun mergeStagingInto(staging: Path, dest: Path, overwrite: Boolean) {
+        if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) ensureMergeCompatible(staging, dest, overwrite)
         Files.createDirectories(dest)
         val children = Files.list(staging).use { it.toList() }
         for (child in children) {
@@ -189,11 +191,40 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         }
     }
 
+    /**
+     * Preflight for merging into an existing destination:
+     * - never write through an existing symbolic link (prevents escaping the destination);
+     * - in overwrite mode, never replace a directory with a file or vice versa.
+     * The check runs before anything is moved so a conflict leaves the destination untouched.
+     */
+    private fun ensureMergeCompatible(staging: Path, dest: Path, overwrite: Boolean) {
+        fun visit(src: Path, target: Path) {
+            if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) return
+            if (Files.isSymbolicLink(target)) {
+                throw ArchiveException("目标位置存在符号链接，已停止解压以避免写入链接指向的位置：$target")
+            }
+            val srcIsDir = Files.isDirectory(src)
+            val targetIsDir = Files.isDirectory(target)
+            if (srcIsDir != targetIsDir) {
+                if (!overwrite) return
+                throw ArchiveException("目标位置存在同名但类型不同的项目，已停止解压以避免覆盖原文件：$target")
+            }
+            if (srcIsDir) {
+                val children = Files.list(src).use { it.toList() }
+                for (child in children) visit(child, target.resolve(child.fileName.toString()))
+            }
+        }
+        val children = Files.list(staging).use { it.toList() }
+        for (child in children) visit(child, dest.resolve(child.fileName.toString()))
+    }
+
     private fun moveMerged(src: Path, target: Path, overwrite: Boolean) {
         if (Files.isDirectory(src)) {
-            if (Files.exists(target) && !Files.isDirectory(target)) {
-                if (!overwrite) return
-                Files.delete(target)
+            if (Files.exists(target)) {
+                if (!Files.isDirectory(target)) {
+                    if (!overwrite) return
+                    throw ArchiveException("目标位置存在同名文件，无法用文件夹覆盖：$target")
+                }
             }
             Files.createDirectories(target)
             val children = Files.list(src).use { it.toList() }
@@ -202,8 +233,10 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         }
         if (Files.exists(target)) {
             if (!overwrite) return
-            if (Files.isDirectory(target)) StagingRegistry.deleteTree(target)
-            else Files.deleteIfExists(target)
+            if (Files.isDirectory(target)) {
+                throw ArchiveException("目标位置存在同名文件夹，无法用文件覆盖：$target")
+            }
+            Files.deleteIfExists(target)
         }
         Files.createDirectories(target.parent)
         try {
@@ -289,6 +322,20 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         val mixed = relativeNames == null || relativeNames.any { it.contains('/') || it.contains('\\') }
 
         val abs = archive.toAbsolutePath().normalize()
+        if (absSources.any { it == abs }) throw ArchiveException("输出文件不能和要压缩的源文件相同。")
+        if (absSources.any { Files.isDirectory(it) && abs.startsWith(it) }) {
+            throw ArchiveException("输出文件不能保存在要压缩的文件夹内部：${absSources.first { Files.isDirectory(it) && abs.startsWith(it) }}")
+        }
+        if (mixed) {
+            fun collisionKey(p: Path): String {
+                val name = p.fileName?.toString().orEmpty()
+                return if (Platform.isWindows) name.lowercase() else name
+            }
+            val duplicate = absSources.groupBy(::collisionKey).values.firstOrNull { it.size > 1 }
+            if (duplicate != null) {
+                throw ArchiveException("跨文件夹压缩时存在同名项目“${duplicate.first().fileName}”，无法同时保存到压缩包根目录。请重命名其中一个后重试，或分别压缩。")
+            }
+        }
         val outDir = abs.parent ?: throw ArchiveException("无效的输出路径：$abs")
         Files.createDirectories(outDir)
         if (Files.isDirectory(abs)) throw ArchiveException("输出路径是一个文件夹：$abs")
@@ -452,22 +499,42 @@ class ArchiveService(private val engineProvider: () -> Path?) {
     ): RunResult {
         if (entries.isEmpty()) throw ArchiveException("没有选择要删除的条目。")
         val abs = archive.toAbsolutePath().normalize()
-        val runner = newRunner()
-        val args = mutableListOf("d", "-y", "-bsp1", "-sccUTF-8").apply {
-            addAll(pwArgs(password))
-            addAll(listOf("--", abs.toString()))
+        if (!Files.isRegularFile(abs)) throw ArchiveException("压缩包不存在：$abs")
+        val ext = Formats.extensionOf(abs.fileName?.toString() ?: "")
+        if (ext != "zip" && ext != "7z") {
+            throw ArchiveException("仅支持删除 ZIP / 7Z 压缩包内的条目，其他格式请解压后重新压缩。")
         }
-        for (e in entries) {
-            if (e.isDirectory) {
-                args += e.rawPath.trimEnd('/', '\\') + "/*"
-                args += e.rawPath
-            } else {
-                args += e.rawPath
+        val outDir = abs.parent ?: throw ArchiveException("无效的压缩包路径：$abs")
+        val tempBase = outDir.resolve(".361zip-tmp-${UUID.randomUUID()}.$ext")
+        try {
+            // Modify a private copy and swap it in only on success, so a failed or cancelled
+            // delete can never leave the original archive half-modified.
+            Files.copy(abs, tempBase, StandardCopyOption.REPLACE_EXISTING)
+            val runner = newRunner()
+            val args = mutableListOf("d", "-y", "-bsp1", "-sccUTF-8").apply {
+                addAll(pwArgs(password))
+                addAll(listOf("--", tempBase.toString()))
             }
+            for (e in entries) {
+                if (e.isDirectory) {
+                    args += e.rawPath.trimEnd('/', '\\') + "/*"
+                    args += e.rawPath
+                } else {
+                    args += e.rawPath
+                }
+            }
+            val res = runner.run(args, onProgress)
+            finishOrThrow(res, if (password.isNullOrEmpty()) "该压缩包已加密，请输入密码。" else "密码错误，请重新输入。")
+            try {
+                Files.move(tempBase, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: Exception) {
+                Files.move(tempBase, abs, StandardCopyOption.REPLACE_EXISTING)
+            }
+            return res
+        } catch (e: Exception) {
+            cleanupTempOutput(tempBase)
+            throw e
         }
-        val res = runner.run(args, onProgress)
-        finishOrThrow(res, "该压缩包已加密，请输入密码。")
-        return res
     }
 
     fun extractEntryBytes(

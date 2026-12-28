@@ -259,7 +259,9 @@ class SevenZipRunner(val binary: Path) {
             }
             copyOk = true
         } catch (_: Exception) {
-            // process killed or target write failed
+            // Process killed or target write failed. Stop the child so waitFor cannot hang
+            // on a full stdout pipe after a write error.
+            runCatching { if (process.isAlive) process.destroyForcibly() }
         }
 
         var finished = false

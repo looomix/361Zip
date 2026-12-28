@@ -20,6 +20,7 @@ import com.looomix.zip361.ui.appIconPainter
 import kotlinx.coroutines.delay
 import java.awt.Dimension
 import java.awt.Frame
+import java.awt.GraphicsEnvironment
 import java.awt.KeyEventDispatcher
 import java.awt.KeyboardFocusManager
 import java.awt.datatransfer.DataFlavor
@@ -61,12 +62,12 @@ fun main(args: Array<String>) = application {
             if (saved.windowX != null && saved.windowY != null) {
                 delay(50)
                 runCatching {
-                    window.setBounds(
-                        saved.windowX,
-                        saved.windowY,
-                        saved.windowWidth.coerceAtLeast(1080),
-                        saved.windowHeight.coerceAtLeast(690)
-                    )
+                    val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+                    val w = saved.windowWidth.coerceIn(1080, bounds.width.coerceAtLeast(1080))
+                    val h = saved.windowHeight.coerceIn(690, bounds.height.coerceAtLeast(690))
+                    val x = saved.windowX!!.coerceIn(bounds.x, maxOf(bounds.x, bounds.x + bounds.width - w))
+                    val y = saved.windowY!!.coerceIn(bounds.y, maxOf(bounds.y, bounds.y + bounds.height - h))
+                    window.setBounds(x, y, w, h)
                 }
             }
             if (saved.windowMaximized) {

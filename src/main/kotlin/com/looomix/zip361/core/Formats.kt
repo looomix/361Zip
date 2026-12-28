@@ -10,6 +10,14 @@ object Formats {
 
     private val sizeFormat = DecimalFormat("0.#")
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+    private val volumeSuffix = Regex(""".\.\d{3,}$""")
+
+    /** For multi-volume names such as "backup.7z.001", returns "backup.7z"; others are unchanged. */
+    private fun withoutVolumeSuffix(name: String): String {
+        if (!volumeSuffix.containsMatchIn(name.lowercase())) return name
+        val dot = name.lastIndexOf('.')
+        return if (dot > 0) name.substring(0, dot) else name
+    }
 
     private val archiveExtensions = setOf(
         "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lz4", "lz",
@@ -72,12 +80,14 @@ object Formats {
     fun typeLabel(name: String, isDirectory: Boolean): String {
         if (isDirectory) return "文件夹"
         if (isArchiveName(name)) {
-            val lower = name.lowercase()
+            val base = withoutVolumeSuffix(name)
+            val lower = base.lowercase()
             return when {
                 lower.endsWith(".tar.gz") -> "TAR.GZ 压缩包"
                 lower.endsWith(".tar.bz2") -> "TAR.BZ2 压缩包"
                 lower.endsWith(".tar.xz") -> "TAR.XZ 压缩包"
-                else -> extensionOf(name).uppercase() + " 压缩包"
+                lower.endsWith(".tar.zst") -> "TAR.ZST 压缩包"
+                else -> extensionOf(base).uppercase() + " 压缩包"
             }
         }
         val ext = extensionOf(name)
@@ -86,7 +96,8 @@ object Formats {
     }
 
     fun formatLabelForArchive(path: Path): String {
-        val name = path.fileName?.toString()?.lowercase() ?: return "压缩包"
+        val raw = path.fileName?.toString() ?: return "压缩包"
+        val name = withoutVolumeSuffix(raw).lowercase()
         return when {
             name.endsWith(".tar.gz") -> "TAR.GZ"
             name.endsWith(".tar.bz2") -> "TAR.BZ2"
@@ -97,11 +108,12 @@ object Formats {
     }
 
     fun stripArchiveExtension(name: String): String {
-        val lower = name.lowercase()
+        val base = withoutVolumeSuffix(name)
+        val lower = base.lowercase()
         val doubles = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst")
-        for (d in doubles) if (lower.endsWith(d)) return name.dropLast(d.length)
-        val dot = name.lastIndexOf('.')
-        return if (dot > 0) name.substring(0, dot) else name
+        for (d in doubles) if (lower.endsWith(d)) return base.dropLast(d.length)
+        val dot = base.lastIndexOf('.')
+        return if (dot > 0) base.substring(0, dot) else base
     }
 
     fun compressRatio(original: Long, packed: Long): String {

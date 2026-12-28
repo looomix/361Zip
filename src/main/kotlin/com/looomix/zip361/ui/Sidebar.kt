@@ -85,7 +85,11 @@ fun Sidebar(state: AppState) {
         list
     }
     val roots = remember {
-        runCatching { java.io.File.listRoots().toList() }.getOrDefault(emptyList()).map { it.toPath().toAbsolutePath().normalize() }
+        val all = runCatching { java.io.File.listRoots().toList() }.getOrDefault(emptyList())
+            .map { it.toPath().toAbsolutePath().normalize() }
+        val windows = System.getProperty("os.name").lowercase().contains("win")
+        // Linux/macOS already has "/" in Quick Access ("文件系统"); avoid showing it twice.
+        if (windows) all else all.filter { it != Paths.get("/") }
     }
 
     Row(Modifier.width(228.dp).fillMaxHeight()) {

@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.looomix.zip361"
-version = "1.1.0"
+version = "1.1.1"
 
 kotlin {
     jvmToolchain(21)
@@ -64,7 +64,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "361Zip"
-            packageVersion = "1.1.0"
+            packageVersion = "1.1.1"
             description = "361Zip - Fast, secure and clean open-source archiver"
             vendor = "looomix"
             copyright = "Copyright (c) 2026 looomix. MIT License."

@@ -213,7 +213,9 @@ fun MenuRow(state: AppState) {
                 Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(if (state.engine?.available == true) colors.success else colors.warning))
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    if (state.engine?.available == true) "7-Zip ${state.engine?.version ?: ""} 内核已就绪" else "正在检测 7-Zip 内核…",
+                    state.engine?.let { engine ->
+                        if (engine.available) "7-Zip ${engine.version ?: ""} 内核已就绪" else engine.message
+                    } ?: "正在检测 7-Zip 内核…",
                     color = colors.textMuted,
                     fontSize = 11.sp
                 )
@@ -406,7 +408,9 @@ fun Toolbar(state: AppState) {
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                "7-Zip ${state.engine?.version ?: "26.06"} · 本地离线处理",
+                state.engine?.let { engine ->
+                    if (engine.available) "7-Zip ${engine.version ?: "26.06"} · 本地离线处理" else "7-Zip 内核未就绪"
+                } ?: "7-Zip 26.06 · 本地离线处理",
                 color = colors.textMuted,
                 fontSize = 11.sp
             )

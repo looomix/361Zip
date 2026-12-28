@@ -556,6 +556,8 @@ private fun CompressContent(state: AppState, d: AppDialog.Compress) {
                         format = ArchiveFormat.ZIP
                         output = swapExtension(output, ArchiveFormat.ZIP)
                         encryptNames = false
+                        // The volume field is hidden for ZIP; clear any stale 7Z split size.
+                        volume = ""
                     }
                 },
                 modifier = Modifier.weight(1f)
@@ -595,7 +597,10 @@ private fun CompressContent(state: AppState, d: AppDialog.Compress) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AppTextField(
                 value = password,
-                onValueChange = { password = it },
+                onValueChange = {
+                    password = it
+                    if (it.isEmpty()) encryptNames = false
+                },
                 placeholder = "输入密码",
                 leadingIcon = Icons.Rounded.Lock,
                 isPassword = !showPassword,
@@ -793,12 +798,13 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
         val conflictHint = when {
             !overwrite -> "同名文件不会被覆盖，自动跳过，已有的其他文件保持不变。"
             conflicts == null -> "正在检查目标文件夹中的同名文件…"
-            conflicts!! > 0 -> "目标文件夹中已有 ${conflicts} 个同名文件，开始解压前会再次确认覆盖。"
-            else -> "目标文件夹中没有同名文件冲突。"
+            conflicts == -1 -> "暂时无法检查同名冲突（加密压缩包可能需要正确密码，或压缩包无法读取）；继续解压前会再次确认覆盖。"
+            conflicts!! > 0 -> "目标文件夹中已有 ${conflicts} 个同名项目，开始解压前会再次确认覆盖。"
+            else -> "目标文件夹中没有同名项目冲突。"
         }
         Text(
             conflictHint,
-            color = if (overwrite && (conflicts ?: 0) > 0) colors.danger else colors.textMuted,
+            color = if (overwrite && (conflicts ?: 0) != 0) colors.danger else colors.textMuted,
             fontSize = 11.sp,
             lineHeight = 17.sp
         )
@@ -880,7 +886,7 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
         width = 760.dp,
         onClose = { state.closeDialog() },
         footer = {
-            SoftButton("提取到文件夹…", icon = Icons.Rounded.Download, onClick = {
+            SoftButton("提取到文件夹…", icon = Icons.Rounded.Download, enabled = !loading, onClick = {
                 val dir = FilePickers.pickDirectory(state.window, "选择保存位置", d.archive.parent)
                 if (dir != null) {
                     state.extractEntryToFile(d.archive, d.entry, dir) { out ->
@@ -992,7 +998,7 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
                             color = colors.primary,
                             primaryLabel = "用系统程序打开",
                             onPrimary = {
-                                val tmp = runCatching { Files.createTempDirectory("361zip-preview-") }.getOrNull() ?: return@PreviewNotice
+                                val tmp = state.createPreviewTempDir() ?: return@PreviewNotice
                                 state.extractEntryToFile(d.archive, d.entry, tmp) { out ->
                                     if (out != null) {
                                         if (!FilePickers.openInSystem(out)) state.toast("无法调用系统程序打开该文件", ToastKind.WARNING)
