@@ -20,11 +20,22 @@ jobs:
           echo "5c23471da0f287c0d32ed97c5c8317af221b8772a5ba36534b059685f7552a9f  /tmp/src.tar.gz" | sha256sum -c -
       - name: Extract source into repository
         run: |
-          tar -xzf /tmp/src.tar.gz -C .
-          git rm -f .github/workflows/import-source.yml
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git status --short
-          git commit -m "feat: import 361Zip v1.1.0 source (rename + stability and usability improvements)"
-          git push origin HEAD:main
+          set -eEo pipefail
+          D=/tmp/import-debug.log
+          : > $D
+          trap 'code=$?; echo "::error title=import-failed-$code::$(tail -c 1500 $D | tr "\n" " ")"; exit $code' ERR
+          {
+            tar -xzf /tmp/src.tar.gz -C .
+            echo TAR_OK
+            ls -la | head -20
+            git rm -f .github/workflows/import-source.yml
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            echo STATUS
+            git status --short | head -80
+            git commit -m "feat: import 361Zip v1.1.0 source (rename + stability and usability improvements)"
+            echo COMMIT_OK
+            git push origin HEAD:main
+            echo PUSH_OK
+          } >> $D 2>&1
