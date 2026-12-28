@@ -1,7 +1,6 @@
 package com.looomix.zip361.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,11 +24,9 @@ import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerIcon
 import com.looomix.zip361.core.FileKind
-import com.looomix.zip361.core.FilePickers
 import com.looomix.zip361.core.Formats
 import com.looomix.zip361.core.Location
 import java.nio.file.Files
@@ -181,8 +177,6 @@ fun Sidebar(state: AppState) {
                 }
                 Spacer(Modifier.height(10.dp))
             }
-
-            AboutCard()
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(colors.border))
     }
@@ -306,72 +300,5 @@ private fun RecentItem(
         } else {
             Spacer(Modifier.width(26.dp))
         }
-    }
-}
-
-@Composable
-private fun AboutCard() {
-    val colors = LocalAppColors.current
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(12.dp)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        colors.primarySoft,
-                        colors.primarySoft.copy(alpha = 0.45f)
-                    )
-                )
-            )
-            .border(1.dp, colors.primary.copy(alpha = 0.18f), shape)
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppLogo(32.dp)
-            Spacer(Modifier.width(9.dp))
-            Column {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("361", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                    Text("Zip", color = colors.primary, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                }
-                Text("开源 · 免费 · 纯净", color = colors.textSecondary, fontSize = 10.sp)
-            }
-        }
-        Spacer(Modifier.height(9.dp))
-        AboutLink(Icons.Rounded.Link, "github.com/looomix/361Zip") { FilePickers.browse(PROJECT_URL) }
-        Spacer(Modifier.height(4.dp))
-        AboutLink(Icons.Rounded.Email, AUTHOR_EMAIL) { FilePickers.browse("mailto:$AUTHOR_EMAIL") }
-    }
-}
-
-@Composable
-private fun AboutLink(icon: ImageVector, text: String, onClick: () -> Unit) {
-    val colors = LocalAppColors.current
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (hovered) colors.primary.copy(alpha = 0.1f) else Color.Transparent)
-            .hoverable(interaction)
-            .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 3.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = colors.primary.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text,
-            color = colors.textSecondary,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

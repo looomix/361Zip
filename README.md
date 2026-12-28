@@ -71,10 +71,10 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `361Zip-1.1.1.msi` | 安装包，自动创建快捷方式（按用户安装，无需管理员权限） |
-| Windows 10/11 x64 | `361Zip-1.1.1-windows-x64-portable.zip` | 免安装绿色版，解压后运行 `361Zip.exe` |
-| Linux x64 | `361Zip-1.1.1-linux-x64-portable.tar.gz` | 免安装版，解压后运行 `bin/361Zip` |
-| Linux x64 | `361Zip_1.1.1_amd64.deb` | Debian / Ubuntu 安装包（如 CI 已产出） |
+| Windows 10/11 x64 | `361Zip-1.1.2.msi` | 安装包，自动创建快捷方式（按用户安装，无需管理员权限） |
+| Windows 10/11 x64 | `361Zip-1.1.2-windows-x64-portable.zip` | 免安装绿色版，解压后运行 `361Zip.exe` |
+| Linux x64 | `361Zip-1.1.2-linux-x64-portable.tar.gz` | 免安装版，解压后运行 `bin/361Zip` |
+| Linux x64 | `361Zip_1.1.2_amd64.deb` | Debian / Ubuntu 安装包（如 CI 已产出） |
 
 > 发行包均已内置 7-Zip 26.06 内核，开箱即用。
 
@@ -137,7 +137,7 @@ gradle createDistributable
 ### CI / 自动发布
 
 `.github/workflows/build.yml` 在每次推送与 PR 时运行单元测试，并自动构建 Windows MSI / 绿色版与 Linux
-免安装包；推送 `v*` 标签（如 `v1.1.1`）时自动创建 GitHub Release 并附上全部产物与 `SHA256SUMS.txt`。
+免安装包；推送 `v*` 标签（如 `v1.1.2`）时自动创建 GitHub Release 并附上全部产物与 `SHA256SUMS.txt`。
 
 ---
 

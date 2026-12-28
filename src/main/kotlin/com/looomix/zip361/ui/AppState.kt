@@ -47,7 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 const val PROJECT_URL = "https://github.com/looomix/361Zip"
 const val AUTHOR_EMAIL = "wu011111@gmail.com"
-const val APP_VERSION = "1.1.1"
+const val APP_VERSION = "1.1.2"
 
 data class CompressForm(
     val output: String,
