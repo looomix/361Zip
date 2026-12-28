@@ -14,9 +14,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download and verify source archive
         run: |
-          curl -fsSL --retry 3 --retry-delay 3 "https://aka.doubaocdn.com/s/oL7NhHt6xX" -o /tmp/src.tar.gz
+          curl -fsSL --retry 3 --retry-delay 3 "https://aka.doubaocdn.com/s/GG2Y5WiAHV" -o /tmp/src.tar.gz
           ls -la /tmp/src.tar.gz
-          echo "5c23471da0f287c0d32ed97c5c8317af221b8772a5ba36534b059685f7552a9f  /tmp/src.tar.gz" | sha256sum -c -
+          echo "1c26357587b7b5e9367feba07d894e6da0406c659f1e4cee0f435c13f4c26600  /tmp/src.tar.gz" | sha256sum -c -
       - name: Extract source into repository
         run: |
           set -eEo pipefail
@@ -27,7 +27,7 @@ jobs:
             tar -xzf /tmp/src.tar.gz -C .
             echo TAR_OK
             ls -la | head -20
-            git rm -f .github/workflows/import-source.yml trigger.txt
+            git rm -f trigger.txt
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
