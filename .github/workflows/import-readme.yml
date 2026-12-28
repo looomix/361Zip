@@ -1,0 +1,34 @@
+name: import-readme
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and verify README bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://aka.doubaocdn.com/s/5DEMXAVUjs" -o /tmp/readme.tar.gz
+          echo "6d59fd808f295bd0ab29b62eee35c32ac1c9eed559e4688c96c4724423ecbcd0  /tmp/readme.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/readme.tar.gz -C .
+          git status --short
+      - name: Commit and push README bundle
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md assets/logo.png
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "docs: add README logo and refine project copy"
+          git push origin HEAD:main
