@@ -1,0 +1,20 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+local.properties
+
+# Bundled 7-Zip binaries are downloaded by scripts/fetch-7zip.* or CI, never committed
+src/main/resources/engine/*
+!src/main/resources/engine/.gitkeep
+
+# OS / logs
+.DS_Store
+Thumbs.db
+*.log

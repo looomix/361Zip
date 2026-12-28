@@ -1,0 +1,612 @@
+package com.looomix.zip361.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.PointerIcon
+import com.looomix.zip361.core.Formats
+import com.looomix.zip361.core.Location
+import com.looomix.zip361.core.SortField
+import com.looomix.zip361.core.UiItem
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import kotlinx.coroutines.delay
+
+private fun addressText(state: AppState): String {
+    return when (val loc = state.location) {
+        is Location.Fs -> loc.dir.toString()
+        is Location.Archive -> {
+            val base = loc.archive.toString()
+            val inner = loc.innerDir.trimEnd('/')
+            if (inner.isEmpty()) base else base + "  ›  " + inner.replace("/", "  ›  ")
+        }
+    }
+}
+
+private fun copyToClipboard(text: String) {
+    runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
+}
+
+@Composable
+fun AddressRow(state: AppState) {
+    val colors = LocalAppColors.current
+    val focusManager = LocalFocusManager.current
+    val filterFocus = remember { FocusRequester() }
+    val addressFocus = remember { FocusRequester() }
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    val editablePath = when (val loc = state.location) {
+        is Location.Fs -> loc.dir.toString()
+        is Location.Archive -> loc.archive.toString()
+    }
+    LaunchedEffect(state.location) {
+        editing = false
+    }
+    LaunchedEffect(state.filterFocusTick) {
+        if (state.filterFocusTick > 0) {
+            delay(50)
+            runCatching { filterFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(state.filterBlurTick) {
+        if (state.filterBlurTick > 0) {
+            runCatching { focusManager.clearFocus() }
+        }
+    }
+    LaunchedEffect(editing) {
+        if (editing) {
+            delay(50)
+            runCatching { addressFocus.requestFocus() }
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .background(colors.surface)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircleIconButton(Icons.Rounded.ArrowBack, "后退 (Alt+←)", { state.goBack() }, enabled = state.canGoBack)
+        Spacer(Modifier.width(2.dp))
+        CircleIconButton(Icons.Rounded.ArrowForward, "前进 (Alt+→)", { state.goForward() }, enabled = state.canGoForward)
+        Spacer(Modifier.width(2.dp))
+        CircleIconButton(Icons.Rounded.ArrowUpward, "上一级 (Backspace)", { state.goUp() }, enabled = state.canGoUp)
+        Spacer(Modifier.width(8.dp))
+
+        val shape = RoundedCornerShape(10.dp)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(36.dp)
+                .clip(shape)
+                .background(colors.inputBg)
+                .border(1.dp, colors.border, shape)
+                .padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (editing) {
+                AppTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = "输入文件夹或压缩包路径，回车跳转…",
+                    modifier = Modifier.weight(1f).focusRequester(addressFocus),
+                    height = 30.dp,
+                    fontSize = 12.5.sp,
+                    onKeyEvent = { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+                            if (state.navigateToInput(draft)) editing = false
+                            true
+                        } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                            editing = false
+                            true
+                        } else false
+                    }
+                )
+            } else {
+                AppTooltip("${addressText(state)}\n点击可输入路径跳转", Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                draft = editablePath
+                                editing = true
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (state.isArchiveView) Icons.Rounded.Archive else Icons.Rounded.Home,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = addressText(state),
+                            color = colors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                CircleIconButton(
+                    icon = Icons.Rounded.ContentCopy,
+                    contentDescription = "复制路径",
+                    onClick = {
+                        val text = when (val loc = state.location) {
+                            is Location.Fs -> loc.dir.toString()
+                            is Location.Archive -> if (loc.innerDir.isEmpty()) loc.archive.toString() else loc.archive.toString() + "/" + loc.innerDir
+                        }
+                        copyToClipboard(text)
+                        state.toast("路径已复制到剪贴板", ToastKind.SUCCESS)
+                    },
+                    size = 28.dp,
+                    iconSize = 14.dp,
+                    tint = colors.textMuted
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        AppTextField(
+            value = state.filter,
+            onValueChange = { state.updateFilter(it) },
+            placeholder = "筛选当前列表… (Ctrl+F)",
+            leadingIcon = Icons.Rounded.Search,
+            trailingIcon = {
+                if (state.filter.isNotEmpty()) {
+                    CircleIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "清除筛选",
+                        onClick = { state.clearFilterAndBlur() },
+                        size = 22.dp,
+                        iconSize = 12.dp,
+                        tint = colors.textMuted
+                    )
+                }
+            },
+            modifier = Modifier.width(228.dp).focusRequester(filterFocus),
+            height = 36.dp,
+            fontSize = 12.5.sp,
+            onKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    state.clearFilterAndBlur()
+                    true
+                } else false
+            }
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+}
+
+@Composable
+fun FileTableCard(state: AppState) {
+    val colors = LocalAppColors.current
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.border, shape)
+    ) {
+        TableHeader(state)
+        if (state.loading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = colors.primary,
+                trackColor = Color.Transparent
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                state.loading && state.items.isEmpty() -> LoadingState()
+                state.errorMessage != null -> ErrorState(state)
+                state.visibleItems.isEmpty() -> EmptyState(state)
+                else -> FileList(state)
+            }
+        }
+        StatusBar(state)
+    }
+}
+
+@Composable
+private fun TableHeader(state: AppState) {
+    val colors = LocalAppColors.current
+    val archiveView = state.isArchiveView
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .background(colors.surfaceAlt)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        HeaderCell("名称", SortField.NAME, state, Modifier.weight(1f), alignEnd = false)
+        HeaderCell("大小", SortField.SIZE, state, Modifier.width(96.dp), alignEnd = true)
+        if (archiveView) HeaderCell("压缩后", SortField.SIZE, state, Modifier.width(96.dp), alignEnd = true, sortable = false)
+        HeaderCell("类型", SortField.TYPE, state, Modifier.width(126.dp), alignEnd = false)
+        HeaderCell("修改时间", SortField.DATE, state, Modifier.width(142.dp), alignEnd = false)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+}
+
+@Composable
+private fun HeaderCell(
+    label: String,
+    field: SortField,
+    state: AppState,
+    modifier: Modifier,
+    alignEnd: Boolean,
+    sortable: Boolean = true
+) {
+    val colors = LocalAppColors.current
+    val active = state.sort.field == field && sortable
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .then(if (sortable) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { state.toggleSort(field) } else Modifier)
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start
+    ) {
+        if (!sortable && label == "压缩后") Spacer(Modifier.weight(1f))
+        Text(
+            text = label,
+            color = if (active) colors.primary else colors.textSecondary,
+            fontSize = 11.5.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
+        )
+        if (active) {
+            Spacer(Modifier.width(3.dp))
+            Text(if (state.sort.ascending) "▲" else "▼", color = colors.primary, fontSize = 8.sp)
+        }
+    }
+}
+
+@Composable
+private fun FileList(state: AppState) {
+    val archiveView = state.isArchiveView
+    val listState = rememberLazyListState()
+    val visible = state.visibleItems
+    LaunchedEffect(state.selectedKey, visible) {
+        val index = visible.indexOfFirst { it.key == state.selectedKey }
+        if (index >= 0) {
+            val info = listState.layoutInfo.visibleItemsInfo
+            val visibleOnScreen = info.any { it.index == index }
+            if (!visibleOnScreen) {
+                runCatching { listState.scrollToItem(index) }
+            }
+        }
+    }
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+        items(visible, key = { it.key }) { item ->
+            FileRow(
+                item = item,
+                selected = state.selectedKey == item.key,
+                archiveView = archiveView,
+                onSelect = { state.selectedKey = item.key },
+                onOpen = { state.openItem(item) }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileRow(
+    item: UiItem,
+    selected: Boolean,
+    archiveView: Boolean,
+    onSelect: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val bgModifier = when {
+        selected -> Modifier.background(Brush.horizontalGradient(listOf(colors.selection, colors.selectionEnd)))
+        hovered -> Modifier.background(colors.hover)
+        else -> Modifier.background(Color.Transparent)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(39.dp)
+            .then(bgModifier)
+            .hoverable(interaction)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onSelect,
+                onDoubleClick = onOpen
+            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (selected) {
+            Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(colors.primary))
+            Spacer(Modifier.width(7.dp))
+        } else {
+            Spacer(Modifier.width(10.dp))
+        }
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            FileTypeBadge(item.kind, 26.dp)
+            Spacer(Modifier.width(9.dp))
+            AppTooltip(item.name, Modifier.weight(1f)) {
+                Text(
+                    text = item.name,
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        Text(
+            text = if (item.isDirectory) "—" else Formats.formatSize(item.size),
+            color = colors.textSecondary,
+            fontSize = 12.sp,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(96.dp).padding(end = 2.dp)
+        )
+        if (archiveView) {
+            Text(
+                text = if (item.isDirectory) "—" else item.packedSize?.let { Formats.formatSize(it) } ?: "—",
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.width(96.dp).padding(end = 2.dp)
+            )
+        }
+        Text(
+            text = item.typeLabel,
+            color = colors.textMuted,
+            fontSize = 11.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(126.dp).padding(start = 2.dp, end = 6.dp)
+        )
+        Text(
+            text = Formats.formatDate(item.modified),
+            color = colors.textMuted,
+            fontSize = 11.5.sp,
+            maxLines = 1,
+            modifier = Modifier.width(142.dp).padding(start = 2.dp)
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border.copy(alpha = 0.35f)))
+}
+
+@Composable
+private fun LoadingState() {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator(color = colors.primary, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("正在读取内容…", color = colors.textSecondary, fontSize = 12.5.sp)
+    }
+}
+
+@Composable
+private fun ErrorState(state: AppState) {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = Modifier.fillMaxSize().padding(30.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(colors.danger.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = colors.danger, modifier = Modifier.size(30.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("无法打开此位置", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            state.errorMessage ?: "未知错误",
+            color = colors.textSecondary,
+            fontSize = 12.5.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = 19.sp,
+            modifier = Modifier.width(460.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GradientButton("重试", onClick = { state.refresh() }, icon = Icons.Rounded.Refresh)
+            SoftButton("返回上一级", onClick = { state.goUp() }, enabled = state.canGoUp)
+            SoftButton("打开压缩包", onClick = { state.openArchiveFileDialog() }, icon = Icons.Rounded.FolderOpen)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(state: AppState) {
+    val colors = LocalAppColors.current
+    val archiveView = state.isArchiveView
+    val query = state.filter.trim()
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier.size(66.dp).clip(RoundedCornerShape(20.dp)).background(colors.primarySoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(32.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("没有找到匹配 “$query” 的项目", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text("试试其他关键词，或清除筛选条件查看全部内容。", color = colors.textSecondary, fontSize = 12.5.sp)
+            Spacer(Modifier.height(14.dp))
+            SoftButton("清除筛选", onClick = { state.clearFilterAndBlur() }, icon = Icons.Rounded.Close)
+            return@Column
+        }
+        AppLogo(104.dp, Modifier.alpha(0.96f))
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = if (archiveView) "这个压缩包是空的" else "这里空空如也",
+            color = colors.textPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = if (archiveView) "当前压缩包中没有可显示的文件或文件夹。" else "选择文件或文件夹开始压缩，或直接打开一个压缩包。\n也可以把文件拖拽到窗口中来。",
+            color = colors.textSecondary,
+            fontSize = 12.5.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center
+        )
+        if (!archiveView) {
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GradientButton("选择文件压缩", onClick = { state.addAction() }, icon = Icons.Rounded.Add, height = 42.dp)
+                SoftButton("打开压缩包", onClick = { state.openArchiveFileDialog() }, icon = Icons.Rounded.FolderOpen, height = 42.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBar(state: AppState) {
+    val colors = LocalAppColors.current
+    val listing = state.currentListing
+    val selected = state.selectedItem
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .background(colors.surfaceAlt)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val parts = ArrayList<String>()
+        parts += "共 ${state.items.size} 项"
+        if (state.filter.isNotBlank()) parts += "筛选出 ${state.visibleItems.size} 项"
+        if (selected != null) {
+            parts += if (selected.isDirectory) "已选：${selected.name}" else "已选：${selected.name}（${Formats.formatSize(selected.size)}）"
+        } else if (!state.isArchiveView) {
+            state.archiveTarget?.let { parts += "将作用于：${it.fileName}" }
+        }
+        val statusText = parts.joinToString("  ·  ")
+        AppTooltip(statusText, Modifier.weight(1f)) {
+            Text(
+                text = statusText,
+                color = colors.textSecondary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (state.isArchiveView && listing != null) {
+            val info = buildString {
+                append(listing.formatLabel)
+                append("  ·  解压后 ")
+                append(Formats.formatSize(listing.totalSize))
+                if (listing.totalPacked > 0) {
+                    append("  ·  压缩率 ")
+                    append(Formats.compressRatio(listing.totalSize, listing.totalPacked))
+                }
+            }
+            Text(info, color = colors.textMuted, fontSize = 11.sp, maxLines = 1)
+            Spacer(Modifier.width(12.dp))
+        }
+        Box(
+            Modifier.size(6.dp).clip(RoundedCornerShape(3.dp))
+                .background(if (state.engine?.available == true) colors.success else colors.warning)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = state.engine?.message ?: "正在检测 7-Zip 内核…",
+            color = colors.textSecondary,
+            fontSize = 11.sp,
+            maxLines = 1
+        )
+    }
+}

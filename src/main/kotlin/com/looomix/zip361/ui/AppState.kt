@@ -1,0 +1,1661 @@
+package com.looomix.zip361.ui
+
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.awt.ComposeWindow
+import com.looomix.zip361.core.AppSettings
+import com.looomix.zip361.core.ArchiveEntry
+import com.looomix.zip361.core.ArchiveException
+import com.looomix.zip361.core.ArchiveFormat
+import com.looomix.zip361.core.ArchiveListing
+import com.looomix.zip361.core.ArchiveService
+import com.looomix.zip361.core.CompressionLevel
+import com.looomix.zip361.core.CompressionOptions
+import com.looomix.zip361.core.EngineStatus
+import com.looomix.zip361.core.FileKind
+import com.looomix.zip361.core.FilePickers
+import com.looomix.zip361.core.Formats
+import com.looomix.zip361.core.Location
+import com.looomix.zip361.core.SafetyReport
+import com.looomix.zip361.core.SevenZipEngine
+import com.looomix.zip361.core.SettingsStore
+import com.looomix.zip361.core.SortField
+import com.looomix.zip361.core.SortSpec
+import com.looomix.zip361.core.StagingRegistry
+import com.looomix.zip361.core.TaskProgress
+import com.looomix.zip361.core.ThemeMode
+import com.looomix.zip361.core.UiItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+const val PROJECT_URL = "https://github.com/looomix/361Zip"
+const val AUTHOR_EMAIL = "wu011111@gmail.com"
+const val APP_VERSION = "1.1.0"
+
+data class CompressForm(
+    val output: String,
+    val format: ArchiveFormat,
+    val level: CompressionLevel,
+    val password: String = "",
+    val confirmPassword: String = "",
+    val encryptNames: Boolean = false,
+    val volumeSizeMb: String = ""
+)
+
+sealed interface AppDialog {
+    data class Compress(val sources: List<Path>, val form: CompressForm) : AppDialog
+    data class Extract(val archive: Path, val destination: Path, val password: String, val overwrite: Boolean) : AppDialog
+    data class Password(val title: String, val hint: String, val onSubmit: (String) -> Unit) : AppDialog
+    data class Confirm(
+        val title: String,
+        val message: String,
+        val confirmLabel: String = "确定",
+        val cancelLabel: String = "取消",
+        val danger: Boolean = true,
+        val onConfirm: () -> Unit
+    ) : AppDialog
+    data class Alert(val title: String, val message: String, val details: String? = null) : AppDialog
+    data class Info(val title: String, val subtitle: String, val rows: List<Pair<String, String>>) : AppDialog
+    data class Preview(val archive: Path, val entry: ArchiveEntry) : AppDialog
+    data class Settings(val initial: AppSettings) : AppDialog
+    data object About : AppDialog
+}
+
+data class TaskState(
+    val title: String,
+    val subtitle: String,
+    val percent: Int = 0,
+    val message: String = "正在准备…",
+    val cancellable: Boolean = true
+)
+
+enum class ToastKind { INFO, SUCCESS, ERROR, WARNING }
+
+data class ToastMessage(
+    val text: String,
+    val kind: ToastKind = ToastKind.INFO,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
+)
+
+sealed interface PreviewResult {
+    data class Success(val bytes: ByteArray) : PreviewResult
+    data class NeedPassword(val message: String) : PreviewResult
+    data class Failed(val message: String) : PreviewResult
+}
+
+private sealed interface LoadResult {
+    data class Success(val items: List<UiItem>, val listing: ArchiveListing?) : LoadResult
+    data class Failure(val error: Throwable) : LoadResult
+}
+
+private sealed interface PrepResult {
+    data class Ready(val report: SafetyReport, val password: String?) : PrepResult
+    data object NeedPassword : PrepResult
+    data class Failed(val message: String) : PrepResult
+}
+
+class AppState(
+    private val scope: CoroutineScope,
+    val window: ComposeWindow?,
+    private val onExit: () -> Unit
+) {
+
+    private val store = SettingsStore()
+    var settings by mutableStateOf(store.load())
+        private set
+    private var settingsNotice: String? = store.lastNotice
+
+    var location by mutableStateOf<Location>(initialLocation())
+        private set
+    var items by mutableStateOf<List<UiItem>>(emptyList())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+    var selectedKey by mutableStateOf<String?>(null)
+    var filter by mutableStateOf("")
+    var sort by mutableStateOf(SortSpec(SortField.NAME, true))
+        private set
+    var dialog by mutableStateOf<AppDialog?>(null)
+    var task by mutableStateOf<TaskState?>(null)
+        private set
+    var toast by mutableStateOf<ToastMessage?>(null)
+        private set
+    var engine by mutableStateOf<EngineStatus?>(null)
+        private set
+    var currentListing by mutableStateOf<ArchiveListing?>(null)
+        private set
+    var themePreview by mutableStateOf<ThemeMode?>(null)
+    var dragActive by mutableStateOf(false)
+    var filterFocusTick by mutableStateOf(0)
+        private set
+    var filterBlurTick by mutableStateOf(0)
+        private set
+    val textFocus = TextInputFocusTracker()
+
+    /** Optional Enter key handler registered by the currently shown dialog. */
+    var dialogEnterHandler: (() -> Unit)? = null
+
+    private val backStack = mutableStateListOf<Location>()
+    private val forwardStack = mutableStateListOf<Location>()
+    private var activeRunnerCancel: (() -> Unit)? = null
+
+    private val archivePasswords = ConcurrentHashMap<String, String>()
+    private val loadedById = ConcurrentHashMap<String, ArchiveListing>()
+    private val loadedWithPassword = ConcurrentHashMap<String, String>()
+
+    private var loadJob: Job? = null
+    private var toastJob: Job? = null
+    private var pendingSelect: String? = null
+    private var cancelRequested = false
+    private var exitCallback: (() -> Unit)? = null
+
+    private val service = ArchiveService {
+        engine?.binary ?: SevenZipEngine.locate(settings.customEngine).binary
+    }
+
+    init {
+        runCatching { StagingRegistry.cleanupStale() }
+        val pruned = settings.recent.filter { p -> runCatching { Files.isRegularFile(Paths.get(p)) }.getOrDefault(false) }
+        if (pruned.size != settings.recent.size) {
+            settings = settings.copy(recent = pruned)
+            store.save(settings)
+        }
+        refreshEngine()
+        loadCurrent()
+        settingsNotice?.let {
+            settingsNotice = null
+            toast(it, ToastKind.WARNING)
+        }
+    }
+
+    private fun initialLocation(): Location {
+        val home = runCatching { Paths.get(System.getProperty("user.home")) }.getOrNull()
+            ?: Paths.get(".").toAbsolutePath().normalize()
+        val desktop = home.resolve("Desktop").takeIf { Files.isDirectory(it) }
+        return Location.Fs((desktop ?: home).toAbsolutePath().normalize())
+    }
+
+    private fun archiveKey(path: Path): String = path.toAbsolutePath().normalize().toString()
+
+    // ------------------------------------------------------------------ derived state
+
+    val isArchiveView: Boolean get() = location is Location.Archive
+
+    val isBusy: Boolean get() = loading || task != null
+
+    private fun matchesFilter(item: UiItem, q: String): Boolean {
+        val t = q.trim()
+        return t.isEmpty() || item.name.contains(t, ignoreCase = true) || item.typeLabel.contains(t, ignoreCase = true)
+    }
+
+    private val visibleItemsState = derivedStateOf {
+        val q = filter
+        val base = items.filter { matchesFilter(it, q) }
+        base.sortedWith(comparatorFor(sort))
+    }
+
+    val visibleItems: List<UiItem> get() = visibleItemsState.value
+
+    val selectedItem: UiItem?
+        get() = selectedKey?.let { key -> visibleItems.firstOrNull { it.key == key } }
+
+    val archiveTarget: Path?
+        get() = when (val loc = location) {
+            is Location.Archive -> loc.archive
+            is Location.Fs -> {
+                val sel = selectedItem
+                if (sel != null && !sel.isDirectory && sel.isArchive && sel.fsPath != null) sel.fsPath
+                else items.filter { !it.isDirectory && it.isArchive && it.fsPath != null }.singleOrNull()?.fsPath
+            }
+        }
+
+    val canGoBack: Boolean get() = backStack.isNotEmpty()
+    val canGoForward: Boolean get() = forwardStack.isNotEmpty()
+
+    val canGoUp: Boolean
+        get() = when (val loc = location) {
+            is Location.Archive -> true
+            is Location.Fs -> loc.dir.parent != null
+        }
+
+    val canPreview: Boolean
+        get() = location is Location.Archive && selectedItem?.isDirectory == false && !loading && task == null
+
+    val canDelete: Boolean
+        get() = location is Location.Archive && selectedItem?.entry != null && !loading && task == null
+
+    val canInfo: Boolean
+        get() = (location is Location.Archive) || selectedItem != null
+
+    private fun comparatorFor(spec: SortSpec): Comparator<UiItem> = Comparator { a, b ->
+        if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
+        val c = when (spec.field) {
+            SortField.NAME -> Formats.naturalCompare(a.name, b.name)
+            SortField.SIZE -> a.size.compareTo(b.size).let { if (it == 0) Formats.naturalCompare(a.name, b.name) else it }
+            SortField.TYPE -> Formats.naturalCompare(a.typeLabel, b.typeLabel).let { if (it == 0) Formats.naturalCompare(a.name, b.name) else it }
+            SortField.DATE -> (a.modified ?: 0L).compareTo(b.modified ?: 0L).let { if (it == 0) Formats.naturalCompare(a.name, b.name) else it }
+        }
+        if (spec.ascending) c else -c
+    }
+
+    fun toggleSort(field: SortField) {
+        sort = if (sort.field == field) sort.copy(ascending = !sort.ascending) else SortSpec(field, true)
+    }
+
+    fun archivePassword(archive: Path): String? = archivePasswords[archiveKey(archive)]
+
+    // ------------------------------------------------------------------ filter & selection
+
+    fun updateFilter(q: String) {
+        filter = q
+        val key = selectedKey ?: return
+        if (visibleItems.none { it.key == key }) selectedKey = null
+    }
+
+    fun requestFilterFocus() {
+        if (dialog == null && task == null) filterFocusTick++
+    }
+
+    fun clearFilterAndBlur() {
+        filter = ""
+        val key = selectedKey
+        if (key != null && items.none { it.key == key }) selectedKey = null
+        filterBlurTick++
+    }
+
+    fun selectRelative(delta: Int) {
+        val list = visibleItems
+        if (list.isEmpty()) {
+            selectedKey = null
+            return
+        }
+        val current = list.indexOfFirst { it.key == selectedKey }
+        val next = when {
+            current < 0 -> if (delta >= 0) 0 else list.lastIndex
+            else -> (current + delta).coerceIn(0, list.lastIndex)
+        }
+        selectedKey = list[next].key
+    }
+
+    fun selectFirst() {
+        selectedKey = visibleItems.firstOrNull()?.key
+    }
+
+    fun selectLast() {
+        selectedKey = visibleItems.lastOrNull()?.key
+    }
+
+    fun openSelected() {
+        selectedItem?.let { openItem(it) }
+    }
+
+    // ------------------------------------------------------------------ engine
+
+    fun refreshEngine() {
+        scope.launch {
+            val status = withContext(Dispatchers.IO) { SevenZipEngine.locate(settings.customEngine) }
+            engine = status
+        }
+    }
+
+    // ------------------------------------------------------------------ navigation
+
+    fun navigateTo(target: Location) {
+        if (target == location) {
+            loadCurrent()
+            return
+        }
+        backStack.add(location)
+        forwardStack.clear()
+        location = target
+        selectedKey = null
+        filter = ""
+        pendingSelect = null
+        if (target is Location.Archive) addRecent(target.archive)
+        loadCurrent()
+    }
+
+    fun navigateToInput(raw: String): Boolean {
+        val cleaned = raw.trim().trim('"')
+        if (cleaned.isEmpty()) return false
+        val p = runCatching { Paths.get(cleaned) }.getOrNull()
+        if (p == null) {
+            toast("路径格式不正确", ToastKind.WARNING)
+            return false
+        }
+        val abs = p.toAbsolutePath().normalize()
+        if (!Files.exists(abs)) {
+            toast("路径不存在：$abs", ToastKind.WARNING)
+            return false
+        }
+        return when {
+            Files.isDirectory(abs) -> {
+                navigateTo(Location.Fs(abs))
+                true
+            }
+            Formats.isArchiveName(abs.fileName?.toString() ?: "") -> {
+                navigateTo(Location.Archive(abs))
+                true
+            }
+            else -> {
+                toast("该路径既不是文件夹，也不是支持的压缩包", ToastKind.WARNING)
+                false
+            }
+        }
+    }
+
+    fun goBack() {
+        if (backStack.isEmpty()) return
+        val prev = backStack.removeAt(backStack.lastIndex)
+        forwardStack.add(location)
+        location = prev
+        selectedKey = null
+        filter = ""
+        loadCurrent()
+    }
+
+    fun goForward() {
+        if (forwardStack.isEmpty()) return
+        val next = forwardStack.removeAt(forwardStack.lastIndex)
+        backStack.add(location)
+        location = next
+        selectedKey = null
+        filter = ""
+        loadCurrent()
+    }
+
+    fun goUp() {
+        when (val loc = location) {
+            is Location.Fs -> {
+                val parent = loc.dir.parent ?: return
+                navigateTo(Location.Fs(parent))
+            }
+            is Location.Archive -> {
+                val inner = loc.innerDir.trimEnd('/')
+                if (inner.isNotEmpty()) {
+                    val parentInner = inner.substringBeforeLast('/', "")
+                    navigateTo(Location.Archive(loc.archive, if (parentInner.isEmpty()) "" else "$parentInner/"))
+                } else {
+                    val parent = loc.archive.parent ?: return
+                    navigateTo(Location.Fs(parent))
+                }
+            }
+        }
+    }
+
+    fun refresh() = loadCurrent()
+
+    fun loadCurrent() {
+        val loc = location
+        loadJob?.cancel()
+        if (task == null) service.cancelCurrent()
+        loading = true
+        errorMessage = null
+        if (loc !is Location.Archive) {
+            currentListing = null
+        }
+        loadJob = scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    when (loc) {
+                        is Location.Fs -> LoadResult.Success(buildFsItems(loc.dir), null)
+                        is Location.Archive -> {
+                            val key = archiveKey(loc.archive)
+                            val pw = archivePasswords[key]
+                            val listing = service.list(loc.archive, pw)
+                            loadedById[key] = listing
+                            loadedWithPassword[key] = pw.orEmpty()
+                            LoadResult.Success(buildArchiveItems(listing, loc.innerDir), listing)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    LoadResult.Failure(t)
+                }
+            }
+            if (location != loc) return@launch
+            loading = false
+            when (result) {
+                is LoadResult.Success -> {
+                    items = result.items
+                    currentListing = result.listing
+                    val key = selectedKey
+                    if (key != null && result.items.none { it.key == key }) selectedKey = null
+                    pendingSelect?.let { pending ->
+                        pendingSelect = null
+                        if (result.items.any { it.key == pending }) selectedKey = pending
+                    }
+                }
+                is LoadResult.Failure -> {
+                    val err = result.error
+                    items = emptyList()
+                    currentListing = if (loc is Location.Archive) loadedById[archiveKey(loc.archive)] else null
+                    if (err is ArchiveException && err.passwordRequired && loc is Location.Archive) {
+                        promptPassword(
+                            title = "需要密码",
+                            hint = "“${loc.archive.fileName}”已加密，请输入打开密码。",
+                            onSubmit = { entered ->
+                                dialog = null
+                                archivePasswords[archiveKey(loc.archive)] = entered
+                                loadCurrent()
+                            }
+                        )
+                    } else {
+                        errorMessage = err.message ?: "无法读取当前位置"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buildFsItems(dir: Path): List<UiItem> {
+        if (!Files.exists(dir)) throw ArchiveException("文件夹不存在：$dir")
+        if (!Files.isDirectory(dir)) throw ArchiveException("不是文件夹：$dir")
+        val children = Files.newDirectoryStream(dir).use { stream -> stream.toList() }
+        return children.map { p ->
+            val name = p.fileName?.toString() ?: p.toString()
+            val isDir = Files.isDirectory(p)
+            val size = if (isDir) 0L else runCatching { Files.size(p) }.getOrDefault(0L)
+            val modified = runCatching { Files.getLastModifiedTime(p).toMillis() }.getOrNull()
+            UiItem(
+                key = p.toAbsolutePath().normalize().toString(),
+                name = name,
+                isDirectory = isDir,
+                size = size,
+                packedSize = null,
+                modified = modified,
+                typeLabel = Formats.typeLabel(name, isDir),
+                kind = Formats.kindOf(name, isDir),
+                isArchive = !isDir && Formats.isArchiveName(name),
+                fsPath = p.toAbsolutePath().normalize()
+            )
+        }
+    }
+
+    private class DirAgg(val name: String, val key: String) {
+        var totalSize: Long = 0
+        var totalPacked: Long = 0
+        var packedKnown: Boolean = true
+        var modified: Long = 0
+        var childCount: Int = 0
+    }
+
+    private fun buildArchiveItems(listing: ArchiveListing, innerDir: String): List<UiItem> {
+        val prefix = innerDir.trimEnd('/').let { if (it.isEmpty()) "" else "$it/" }
+        val dirs = LinkedHashMap<String, DirAgg>()
+        val files = ArrayList<UiItem>()
+        for (e in listing.entries) {
+            val path = e.path
+            if (prefix.isNotEmpty() && !path.startsWith(prefix)) continue
+            val rest = if (prefix.isEmpty()) path else path.substring(prefix.length)
+            if (rest.isEmpty()) continue
+            val slash = rest.indexOf('/')
+            if (slash >= 0) {
+                val dirName = rest.substring(0, slash)
+                val key = prefix + dirName + "/"
+                val agg = dirs.getOrPut(key) { DirAgg(dirName, key) }
+                if (!e.isDirectory) {
+                    agg.totalSize += e.size
+                    if (e.packedSize == null) agg.packedKnown = false else agg.totalPacked += e.packedSize
+                    agg.childCount++
+                }
+                if (e.modifiedMillis != null && e.modifiedMillis > agg.modified) agg.modified = e.modifiedMillis
+            } else {
+                if (e.isDirectory) {
+                    val key = prefix + rest + "/"
+                    val agg = dirs.getOrPut(key) { DirAgg(rest, key) }
+                    if (e.modifiedMillis != null && e.modifiedMillis > agg.modified) agg.modified = e.modifiedMillis
+                } else {
+                    files.add(
+                        UiItem(
+                            key = path,
+                            name = rest,
+                            isDirectory = false,
+                            size = e.size,
+                            packedSize = e.packedSize,
+                            modified = e.modifiedMillis,
+                            typeLabel = Formats.typeLabel(rest, false),
+                            kind = Formats.kindOf(rest, false),
+                            isArchive = false,
+                            entry = e
+                        )
+                    )
+                }
+            }
+        }
+        val dirItems = dirs.values.map { agg ->
+            UiItem(
+                key = agg.key,
+                name = agg.name,
+                isDirectory = true,
+                size = agg.totalSize,
+                packedSize = if (agg.packedKnown) agg.totalPacked else null,
+                modified = agg.modified.takeIf { it > 0 },
+                typeLabel = if (agg.childCount > 0) "文件夹 · ${agg.childCount} 项" else "文件夹",
+                kind = FileKind.FOLDER,
+                isArchive = false,
+                childCount = agg.childCount
+            )
+        }
+        return dirItems + files
+    }
+
+    // ------------------------------------------------------------------ opening items
+
+    fun openItem(item: UiItem) {
+        val loc = location
+        if (item.isDirectory) {
+            when (loc) {
+                is Location.Fs -> item.fsPath?.let { navigateTo(Location.Fs(it)) }
+                is Location.Archive -> {
+                    val inner = item.key.trimEnd('/')
+                    navigateTo(Location.Archive(loc.archive, "$inner/"))
+                }
+            }
+            return
+        }
+        when (loc) {
+            is Location.Fs -> {
+                val p = item.fsPath ?: return
+                if (item.isArchive) {
+                    navigateTo(Location.Archive(p))
+                } else {
+                    if (!FilePickers.openInSystem(p)) toast("无法调用系统程序打开该文件", ToastKind.WARNING)
+                }
+            }
+            is Location.Archive -> {
+                if (item.entry != null) previewEntry(loc.archive, item.entry)
+            }
+        }
+    }
+
+    fun handleOpenFiles(paths: List<Path>) {
+        val existing = paths.map { it.toAbsolutePath().normalize() }.filter { Files.exists(it) }
+        if (existing.isEmpty()) return
+        if (existing.size == 1) {
+            val p = existing[0]
+            when {
+                Files.isDirectory(p) -> navigateTo(Location.Fs(p))
+                Formats.isArchiveName(p.fileName?.toString() ?: "") -> navigateTo(Location.Archive(p))
+                else -> openCompressDialog(listOf(p))
+            }
+            return
+        }
+        openCompressDialog(existing)
+    }
+
+    // ------------------------------------------------------------------ dialogs / toast helpers
+
+    private fun scheduleToastDismiss(kind: ToastKind) {
+        toastJob?.cancel()
+        if (kind == ToastKind.ERROR) return
+        val current = toast ?: return
+        toastJob = scope.launch {
+            delay(if (kind == ToastKind.WARNING) 6000 else 4200)
+            if (toast === current) toast = null
+        }
+    }
+
+    fun toast(
+        text: String,
+        kind: ToastKind = ToastKind.INFO,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ) {
+        val message = ToastMessage(text, kind, actionLabel, onAction)
+        toast = message
+        scheduleToastDismiss(kind)
+    }
+
+    fun setToastHovered(hovered: Boolean) {
+        val current = toast ?: return
+        if (hovered) {
+            toastJob?.cancel()
+        } else {
+            scheduleToastDismiss(current.kind)
+        }
+    }
+
+    fun dismissToast() {
+        toastJob?.cancel()
+        toast = null
+    }
+
+    fun showAlert(title: String, message: String, details: String? = null) {
+        dialog = AppDialog.Alert(title, message, details)
+    }
+
+    fun closeDialog() {
+        themePreview = null
+        dialogEnterHandler = null
+        dialog = null
+    }
+
+    private fun promptPassword(title: String, hint: String, onSubmit: (String) -> Unit) {
+        dialog = AppDialog.Password(title, hint, onSubmit)
+    }
+
+    fun showAbout() {
+        dialog = AppDialog.About
+    }
+
+    fun showSettings() {
+        dialog = AppDialog.Settings(settings)
+    }
+
+    fun saveSettings(newSettings: AppSettings) {
+        val engineChanged = newSettings.customEngine != settings.customEngine
+        settings = newSettings
+        themePreview = null
+        store.save(newSettings)
+        if (engineChanged) refreshEngine()
+        toast("设置已保存", ToastKind.SUCCESS)
+    }
+
+    fun previewTheme(mode: ThemeMode) {
+        themePreview = mode
+    }
+
+    fun setTheme(mode: ThemeMode) {
+        if (settings.theme == mode) return
+        val updated = settings.copy(theme = mode)
+        settings = updated
+        store.save(updated)
+    }
+
+    fun saveWindowBounds(width: Int, height: Int, x: Int, y: Int, maximized: Boolean) {
+        if (width <= 0 || height <= 0) return
+        val updated = if (maximized) {
+            settings.copy(windowMaximized = true)
+        } else {
+            settings.copy(
+                windowWidth = width,
+                windowHeight = height,
+                windowX = x,
+                windowY = y,
+                windowMaximized = false
+            )
+        }
+        if (updated != settings) {
+            settings = updated
+            store.save(updated)
+        }
+    }
+
+    // ------------------------------------------------------------------ compress
+
+    private fun nextAvailablePath(baseDir: Path, baseName: String, ext: String): Path {
+        var candidate = baseDir.resolve("$baseName.$ext")
+        var index = 1
+        while (Files.exists(candidate) || Files.exists(baseDir.resolve(candidate.fileName.toString() + ".001"))) {
+            candidate = baseDir.resolve("$baseName ($index).$ext")
+            index++
+        }
+        return candidate
+    }
+
+    fun openCompressDialog(sources: List<Path>) {
+        if (task != null) return
+        val abs = sources.map { it.toAbsolutePath().normalize() }.filter { Files.exists(it) }
+        if (abs.isEmpty()) {
+            toast("所选项目不存在", ToastKind.WARNING)
+            return
+        }
+        val currentDir = when (val loc = location) {
+            is Location.Fs -> loc.dir
+            is Location.Archive -> loc.archive.parent ?: Paths.get(".").toAbsolutePath().normalize()
+        }
+        val baseDir = if (abs.size == 1) abs[0].parent ?: currentDir else currentDir
+        val defaultName = if (abs.size == 1) {
+            val fileName = abs[0].fileName?.toString() ?: "压缩包"
+            val stem = Formats.stripArchiveExtension(fileName)
+            val suffix = if (!abs[0].toFile().isDirectory && Formats.isArchiveName(fileName)) "_压缩" else ""
+            (stem + suffix).ifBlank { "压缩包" }
+        } else {
+            "压缩包_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        }
+        val fmt = settings.defaultFormat
+        val out = nextAvailablePath(baseDir, defaultName, fmt.ext)
+        dialog = AppDialog.Compress(
+            sources = abs,
+            form = CompressForm(
+                output = out.toString(),
+                format = fmt,
+                level = settings.defaultLevel,
+                encryptNames = false
+            )
+        )
+    }
+
+    fun resolveCompressOutput(rawOutput: String): Path? {
+        val raw = rawOutput.trim()
+        if (raw.isEmpty()) return null
+        return try {
+            val p = Paths.get(raw)
+            if (p.isAbsolute) p.normalize() else {
+                val base = when (val loc = location) {
+                    is Location.Fs -> loc.dir
+                    is Location.Archive -> loc.archive.parent ?: Paths.get(".").toAbsolutePath().normalize()
+                }
+                base.resolve(p).normalize()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun compressValidationError(sources: List<Path>, form: CompressForm): String? {
+        val rawOutput = form.output.trim()
+        if (rawOutput.isEmpty()) return "请填写输出压缩包的保存路径。"
+        val outPath = resolveCompressOutput(rawOutput) ?: return "输出路径格式不正确，请检查后重新填写。"
+        if (Files.isDirectory(outPath)) return "输出路径是一个文件夹，请填写完整的压缩包文件名。"
+        val parent = outPath.parent
+        if (parent == null || !Files.exists(parent) || !Files.isDirectory(parent)) {
+            return "保存文件夹不存在：${parent ?: outPath}，请先创建或更换保存位置。"
+        }
+        if (!Files.isWritable(parent)) return "保存文件夹不可写，请更换输出位置：$parent"
+        val absSources = sources.map { it.toAbsolutePath().normalize() }
+        val withExt = withExtension(outPath, form.format)
+        if (absSources.any { it == outPath || it == withExt }) return "输出文件不能和要压缩的源文件相同。"
+        if (absSources.any { src -> Files.isDirectory(src) && (outPath.startsWith(src) || withExt.startsWith(src)) }) {
+            return "输出文件不能保存在要压缩的文件夹内部，请选择其他保存位置。"
+        }
+        if (form.password.isNotEmpty() && form.password != form.confirmPassword) return "两次输入的密码不一致，请重新输入。"
+        val rawVolume = form.volumeSizeMb.trim()
+        if (rawVolume.isNotEmpty()) {
+            val volume = rawVolume.toIntOrNull()
+            if (volume == null || volume < 1 || volume > 65536) return "分卷大小请输入 1 ~ 65536 之间的整数（单位 MB）。"
+            if (form.format != ArchiveFormat.SEVEN_ZIP) return "分卷压缩目前仅支持 7Z 格式，请切换格式或清空分卷大小。"
+            if (absSources.mapNotNull { it.parent }.distinct().size > 1) {
+                return "分卷压缩暂不支持跨文件夹或跨磁盘选择，请选择同一文件夹下的项目，或不设置分卷大小。"
+            }
+        }
+        return null
+    }
+
+    private fun describeExistingForConfirm(out: Path): Pair<Path, String> {
+        val main = if (Files.isRegularFile(out)) out else out.resolveSibling(out.fileName.toString() + ".001")
+        val size = runCatching { Files.size(main) }.getOrDefault(0L)
+        val mtime = runCatching { Files.getLastModifiedTime(main).toMillis() }.getOrNull()
+        val text = buildString {
+            append("目标文件已存在，是否覆盖？\n\n")
+            append(main.toAbsolutePath().normalize())
+            append("\n大小：").append(Formats.formatSize(size))
+            if (mtime != null) append(" · 修改时间：").append(Formats.formatDate(mtime))
+        }
+        return main to text
+    }
+
+    fun startCompress(sources: List<Path>, form: CompressForm) {
+        val validation = compressValidationError(sources, form)
+        if (validation != null) {
+            showAlert("无法压缩", validation)
+            return
+        }
+        val outPath = resolveCompressOutput(form.output) ?: return
+        val rawVolume = form.volumeSizeMb.trim().ifEmpty { null }
+        val volume = rawVolume?.toIntOrNull()
+        val options = CompressionOptions(
+            format = form.format,
+            level = form.level,
+            password = form.password.takeIf { it.isNotEmpty() },
+            encryptNames = form.encryptNames,
+            volumeSizeMb = if (form.format == ArchiveFormat.SEVEN_ZIP) volume else null
+        )
+        val out = withExtension(outPath, form.format)
+        val existingFirstVolume = out.resolveSibling(out.fileName.toString() + ".001")
+        val hasExisting = Files.exists(out) || (options.volumeSizeMb != null && Files.exists(existingFirstVolume))
+        if (hasExisting) {
+            val (_, message) = describeExistingForConfirm(out)
+            dialog = AppDialog.Confirm(
+                title = "覆盖文件",
+                message = message,
+                confirmLabel = "覆盖",
+                danger = true,
+                onConfirm = {
+                    dialog = null
+                    doCompress(sources, out, options)
+                }
+            )
+        } else {
+            dialog = null
+            doCompress(sources, out, options)
+        }
+    }
+
+    private fun withExtension(out: Path, format: ArchiveFormat): Path {
+        val name = out.fileName?.toString().orEmpty()
+        val lower = name.lowercase()
+        val ext = format.ext
+        val known = listOf(".zip", ".7z")
+        val newName = when {
+            lower.endsWith(".$ext") -> name
+            known.any { lower.endsWith(it) } -> name.substringBeforeLast('.') + ".$ext"
+            else -> "$name.$ext"
+        }
+        return out.resolveSibling(newName)
+    }
+
+    private fun outputDisplaySize(out: Path, isVolume: Boolean): Long {
+        if (!isVolume) return runCatching { Files.size(out) }.getOrDefault(0L)
+        val prefix = out.fileName.toString() + "."
+        val dir = out.parent ?: return 0L
+        return runCatching {
+            Files.list(dir).use { stream ->
+                stream.filter { it.fileName.toString().startsWith(prefix) }.toList()
+            }.sumOf { runCatching { Files.size(it) }.getOrDefault(0L) }
+        }.getOrDefault(0L)
+    }
+
+    private fun doCompress(sources: List<Path>, out: Path, options: CompressionOptions) {
+        val outKey = archiveKey(out)
+        loadedById.remove(outKey)
+        loadedWithPassword.remove(outKey)
+        runTask(
+            title = "正在压缩",
+            subtitle = out.fileName?.toString() ?: "压缩包",
+            block = { progress ->
+                syncRunner = { service.cancelCurrent() }
+                service.compress(out, sources, options, password = options.password, replaceExisting = true, onProgress = progress)
+            },
+            onSuccess = {
+                addRecent(out)
+                val size = outputDisplaySize(out, options.volumeSizeMb != null)
+                toast("压缩完成：${out.fileName}（${Formats.formatSize(size)}）", ToastKind.SUCCESS)
+                val loc = location
+                if (loc is Location.Fs && out.parent == loc.dir) {
+                    pendingSelect = out.toString()
+                    loadCurrent()
+                }
+            },
+            onError = { message ->
+                showAlert("压缩失败", message, "请检查输出目录是否可写、文件是否被占用，以及是否有足够磁盘空间。")
+            }
+        )
+    }
+
+    fun addToCurrentArchive() {
+        if (task != null) return
+        val loc = location as? Location.Archive ?: return
+        val archive = loc.archive
+        val ext = Formats.extensionOf(archive.fileName?.toString() ?: "")
+        if (ext != "zip" && ext != "7z") {
+            toast("仅支持向 ZIP / 7Z 压缩包内追加文件", ToastKind.WARNING)
+            return
+        }
+        val files = FilePickers.pickFiles(
+            parent = window,
+            title = "选择要添加到 ${archive.fileName} 的文件",
+            startDir = archive.parent,
+            multi = true,
+            directories = true,
+            files = true
+        )
+        if (files.isEmpty()) return
+        val key = archiveKey(archive)
+        val pw = archivePasswords[key]
+        val listing = currentListing ?: loadedById[key]
+        if (pw.isNullOrEmpty() && listing?.entries?.any { it.encrypted } == true) {
+            promptPassword("需要密码", "该压缩包已加密，请输入密码后再添加文件。", onSubmit = { entered ->
+                dialog = null
+                archivePasswords[key] = entered
+                appendFilesToArchive(archive, files, entered)
+            })
+            return
+        }
+        appendFilesToArchive(archive, files, pw)
+    }
+
+    private fun appendFilesToArchive(archive: Path, files: List<Path>, password: String?) {
+        val format = if (Formats.extensionOf(archive.fileName?.toString() ?: "") == "7z") ArchiveFormat.SEVEN_ZIP else ArchiveFormat.ZIP
+        val options = CompressionOptions(
+            format = format,
+            level = settings.defaultLevel,
+            password = password?.takeIf { it.isNotEmpty() },
+            encryptNames = format == ArchiveFormat.SEVEN_ZIP,
+            volumeSizeMb = null
+        )
+        val key = archiveKey(archive)
+        loadedById.remove(key)
+        loadedWithPassword.remove(key)
+        runTask(
+            title = "正在添加到压缩包",
+            subtitle = archive.fileName?.toString() ?: "",
+            block = { progress ->
+                service.compress(archive, files, options, password = password, replaceExisting = false, onProgress = progress)
+            },
+            onSuccess = {
+                toast("已添加 ${files.size} 个项目到 ${archive.fileName}", ToastKind.SUCCESS)
+                loadCurrent()
+            },
+            onPasswordError = {
+                archivePasswords.remove(key)
+                promptPassword("密码错误", "无法写入加密压缩包，请重新输入密码。", onSubmit = { entered ->
+                    archivePasswords[key] = entered
+                    dialog = null
+                    appendFilesToArchive(archive, files, entered)
+                })
+            },
+            onError = { showAlert("添加失败", it) }
+        )
+    }
+
+    // ------------------------------------------------------------------ extract
+
+    fun openExtractDialog(archive: Path) {
+        if (task != null) return
+        val key = archiveKey(archive)
+        val parent = archive.toAbsolutePath().normalize().parent ?: Paths.get(".").toAbsolutePath().normalize()
+        val base = Formats.stripArchiveExtension(archive.fileName?.toString() ?: "解压文件").ifBlank { "解压文件" }
+        val defaultDest = parent.resolve(base)
+        dialog = AppDialog.Extract(
+            archive = archive,
+            destination = defaultDest,
+            password = archivePasswords[key].orEmpty(),
+            overwrite = false
+        )
+    }
+
+    suspend fun countConflicts(archive: Path, destination: Path, password: String, overwrite: Boolean): Int {
+        if (!overwrite) return 0
+        return withContext(Dispatchers.IO) {
+            try {
+                val destAbs = destination.toAbsolutePath().normalize()
+                val key = archiveKey(archive)
+                val pw = password.takeIf { it.isNotEmpty() } ?: archivePasswords[key]
+                val cached = loadedById[key]?.takeIf { loadedWithPassword[key].orEmpty() == pw.orEmpty() }
+                val listing = cached ?: service.list(archive, pw).also {
+                    loadedById[key] = it
+                    loadedWithPassword[key] = pw.orEmpty()
+                }
+                if (!Files.isDirectory(destAbs)) return@withContext 0
+                listing.entries.count { e ->
+                    if (e.isDirectory) false
+                    else {
+                        val target = runCatching {
+                            val rel = Paths.get(e.path.replace('\\', '/'))
+                            if (rel.isAbsolute) return@runCatching null
+                            destAbs.resolve(rel).normalize().takeIf { it.startsWith(destAbs) }
+                        }.getOrNull()
+                        target != null && Files.exists(target)
+                    }
+                }
+            } catch (_: Throwable) {
+                0
+            }
+        }
+    }
+
+    fun requestExtractFromDialog(
+        archive: Path,
+        destination: Path,
+        password: String,
+        overwrite: Boolean,
+        conflictCount: Int = 0
+    ) {
+        if (task != null) return
+        val destAbs = destination.toAbsolutePath().normalize()
+        if (Files.exists(destAbs) && !Files.isDirectory(destAbs)) {
+            dialog = AppDialog.Extract(archive, destination, password, overwrite)
+            toast("解压目标是一个文件，请选择文件夹或更改目标路径。", ToastKind.ERROR)
+            return
+        }
+        if (overwrite && conflictCount > 0) {
+            dialog = AppDialog.Confirm(
+                title = "确认覆盖文件",
+                message = "目标文件夹中已有 $conflictCount 个同名文件，继续解压将覆盖它们。\n\n目标：$destAbs",
+                confirmLabel = "覆盖并解压",
+                danger = true,
+                onConfirm = {
+                    dialog = null
+                    startExtract(archive, destAbs, overwrite, password.takeIf { it.isNotEmpty() })
+                }
+            )
+        } else {
+            dialog = null
+            startExtract(archive, destAbs, overwrite, password.takeIf { it.isNotEmpty() })
+        }
+    }
+
+    fun startExtractFromDialog(archive: Path, destination: Path, password: String, overwrite: Boolean) {
+        requestExtractFromDialog(archive, destination, password, overwrite, 0)
+    }
+
+    fun startExtract(archive: Path, destination: Path, overwrite: Boolean, password: String?) {
+        if (task != null) return
+        val key = archiveKey(archive)
+        val pw = password?.takeIf { it.isNotEmpty() } ?: archivePasswords[key]
+        prepareExtraction(
+            archive = archive,
+            password = pw,
+            onReady = { usablePw -> doExtract(archive, destination, overwrite, usablePw) },
+            onRetryWithPassword = { newPw ->
+                archivePasswords[key] = newPw
+                startExtract(archive, destination, overwrite, newPw)
+            }
+        )
+    }
+
+    fun oneClickExtract() {
+        if (isBusy) return
+        val target = archiveTarget
+        if (target == null) {
+            toast("请先选择一个压缩包", ToastKind.WARNING)
+            return
+        }
+        startSmartExtract(target)
+    }
+
+    fun startSmartExtract(archive: Path, password: String? = null) {
+        if (task != null) return
+        val key = archiveKey(archive)
+        val pw = password?.takeIf { it.isNotEmpty() } ?: archivePasswords[key]
+        prepareExtraction(
+            archive = archive,
+            password = pw,
+            onReady = { usablePw -> doSmartExtract(archive, usablePw) },
+            onRetryWithPassword = { newPw ->
+                archivePasswords[key] = newPw
+                startSmartExtract(archive, newPw)
+            }
+        )
+    }
+
+    private fun prepareExtraction(
+        archive: Path,
+        password: String?,
+        onReady: (String?) -> Unit,
+        onRetryWithPassword: (String) -> Unit
+    ) {
+        if (!Files.isRegularFile(archive)) {
+            showAlert("无法解压", "压缩包不存在：$archive")
+            return
+        }
+        if (task != null) return
+        val key = archiveKey(archive)
+        val pwKey = password.orEmpty()
+        scope.launch {
+            val prep = withContext(Dispatchers.IO) {
+                try {
+                    val cached = loadedById[key]?.takeIf { loadedWithPassword[key].orEmpty() == pwKey }
+                    val listing = cached ?: service.list(archive, password).also {
+                        loadedById[key] = it
+                        loadedWithPassword[key] = pwKey
+                    }
+                    if (password.isNullOrEmpty() && listing.entries.any { it.encrypted }) {
+                        PrepResult.NeedPassword
+                    } else {
+                        PrepResult.Ready(service.inspectSafety(listing.entries), password)
+                    }
+                } catch (e: ArchiveException) {
+                    if (e.passwordRequired) {
+                        loadedById.remove(key)
+                        loadedWithPassword.remove(key)
+                        PrepResult.NeedPassword
+                    } else {
+                        PrepResult.Failed(e.message ?: "无法读取压缩包")
+                    }
+                } catch (t: Throwable) {
+                    PrepResult.Failed(t.message ?: "无法读取压缩包")
+                }
+            }
+            when (prep) {
+                PrepResult.NeedPassword -> {
+                    promptPassword("需要密码", "“${archive.fileName}”已加密，请输入密码。", onSubmit = { entered ->
+                        dialog = null
+                        archivePasswords[key] = entered
+                        onReady(entered)
+                    })
+                }
+                is PrepResult.Failed -> showAlert("无法解压", prep.message)
+                is PrepResult.Ready -> when {
+                    prep.report.hasFatal -> {
+                        showAlert(
+                            "已阻止不安全的解压",
+                            "该压缩包包含可能危害系统安全的路径或异常结构，361Zip 已阻止本次解压。",
+                            prep.report.fatals.joinToString("\n\n") { "• ${it.title}\n${it.detail}" }
+                        )
+                    }
+                    prep.report.warnings.isNotEmpty() -> {
+                        dialog = AppDialog.Confirm(
+                            title = "安全提示",
+                            message = prep.report.warnings.joinToString("\n\n") { "• ${it.title}\n${it.detail}" } + "\n\n确定仍要继续吗？",
+                            confirmLabel = "仍要继续",
+                            danger = false,
+                            onConfirm = {
+                                dialog = null
+                                onReady(prep.password)
+                            }
+                        )
+                    }
+                    else -> onReady(prep.password)
+                }
+            }
+        }
+    }
+
+    private fun doExtract(archive: Path, destination: Path, overwrite: Boolean, password: String?) {
+        val key = archiveKey(archive)
+        val destAbs = destination.toAbsolutePath().normalize()
+        runTask(
+            title = "正在解压",
+            subtitle = archive.fileName?.toString() ?: "",
+            block = { progress ->
+                service.extract(archive, destAbs, overwrite, password, progress)
+            },
+            onSuccess = {
+                toast("已解压到：${destAbs}", ToastKind.SUCCESS)
+                if (settings.openAfterExtract) FilePickers.openInSystem(destAbs)
+                val loc = location
+                if (loc is Location.Fs && loc.dir == destAbs.parent) {
+                    val targetDir = if (destAbs == loc.dir) loc.dir else destAbs
+                    if (targetDir != loc.dir) navigateTo(Location.Fs(targetDir)) else loadCurrent()
+                }
+            },
+            onPasswordError = {
+                archivePasswords.remove(key)
+                loadedById.remove(key)
+                loadedWithPassword.remove(key)
+                promptPassword("密码错误", "请重新输入“${archive.fileName}”的解压密码。", onSubmit = { entered ->
+                    dialog = null
+                    archivePasswords[key] = entered
+                    doExtract(archive, destAbs, overwrite, entered)
+                })
+            },
+            onError = { message -> showAlert("解压失败", message) }
+        )
+    }
+
+    private fun doSmartExtract(archive: Path, password: String?) {
+        val key = archiveKey(archive)
+        var finalDest: Path? = null
+        runTask(
+            title = "正在一键智能解压",
+            subtitle = archive.fileName?.toString() ?: "",
+            block = { progress ->
+                val pair = service.extractSmart(archive, password, progress)
+                finalDest = pair.first
+            },
+            onSuccess = {
+                val dest = finalDest
+                if (dest != null) {
+                    toast("已解压到：${dest}", ToastKind.SUCCESS)
+                    if (settings.openAfterExtract) FilePickers.openInSystem(dest)
+                    val parent = dest.parent
+                    if (parent != null) {
+                        val current = location
+                        if (current is Location.Fs && current.dir == parent) {
+                            pendingSelect = dest.toString()
+                            loadCurrent()
+                        } else {
+                            pendingSelect = dest.toString()
+                            navigateTo(Location.Fs(parent))
+                        }
+                    }
+                }
+            },
+            onPasswordError = {
+                archivePasswords.remove(key)
+                loadedById.remove(key)
+                loadedWithPassword.remove(key)
+                promptPassword("密码错误", "请重新输入“${archive.fileName}”的解压密码。", onSubmit = { entered ->
+                    dialog = null
+                    archivePasswords[key] = entered
+                    doSmartExtract(archive, entered)
+                })
+            },
+            onError = { message -> showAlert("智能解压失败", message) }
+        )
+    }
+
+    // ------------------------------------------------------------------ test / delete / info / preview
+
+    fun testArchive(target: Path? = archiveTarget) {
+        if (isBusy) return
+        if (target == null) {
+            toast("请先选择一个压缩包", ToastKind.WARNING)
+            return
+        }
+        val key = archiveKey(target)
+        val pw = archivePasswords[key]
+        runTask(
+            title = "正在测试压缩包",
+            subtitle = target.fileName?.toString() ?: "",
+            block = { progress -> service.test(target, pw, progress) },
+            onSuccess = { toast("测试完成：压缩包完整无损", ToastKind.SUCCESS) },
+            onPasswordError = {
+                archivePasswords.remove(key)
+                promptPassword("需要密码", "“${target.fileName}”已加密，请输入密码后测试。", onSubmit = { entered ->
+                    dialog = null
+                    archivePasswords[key] = entered
+                    testArchive(target)
+                })
+            },
+            onError = { message -> showAlert("测试失败", "压缩包可能已损坏或数据不完整。", message) }
+        )
+    }
+
+    fun deleteSelected() {
+        if (isBusy) return
+        val loc = location as? Location.Archive ?: return
+        val item = selectedItem ?: return
+        val entry = item.entry ?: return
+        if (settings.confirmDelete) {
+            dialog = AppDialog.Confirm(
+                title = "删除压缩包内的项目",
+                message = "确定要从 “${loc.archive.fileName}” 中删除 “${item.name}” 吗？" +
+                    (if (item.isDirectory) "\n该文件夹及其中的所有内容都会被删除。" else "") +
+                    "\n此操作不可撤销。",
+                confirmLabel = "删除",
+                danger = true,
+                onConfirm = {
+                    dialog = null
+                    doDelete(loc.archive, entry)
+                }
+            )
+        } else {
+            doDelete(loc.archive, entry)
+        }
+    }
+
+    private fun doDelete(archive: Path, entry: ArchiveEntry) {
+        val key = archiveKey(archive)
+        val pw = archivePasswords[key]
+        val displayName = entry.path.substringAfterLast('/')
+        loadedById.remove(key)
+        loadedWithPassword.remove(key)
+        runTask(
+            title = "正在删除条目",
+            subtitle = displayName,
+            block = { progress -> service.deleteEntries(archive, listOf(entry), pw, progress) },
+            onSuccess = {
+                toast("已删除 “${entry.path}”", ToastKind.SUCCESS)
+                selectedKey = null
+                loadCurrent()
+            },
+            onPasswordError = {
+                archivePasswords.remove(key)
+                promptPassword("密码错误", "修改加密压缩包需要正确密码，请重新输入。", onSubmit = { entered ->
+                    dialog = null
+                    archivePasswords[key] = entered
+                    doDelete(archive, entry)
+                })
+            },
+            onError = { message -> showAlert("删除失败", message) }
+        )
+    }
+
+    fun showInfo() {
+        val loc = location
+        val sel = selectedItem
+        when {
+            loc is Location.Archive && sel?.entry != null -> {
+                val e = sel.entry
+                val rows = ArrayList<Pair<String, String>>()
+                rows += "名称" to sel.name
+                rows += "压缩包内路径" to e.path
+                rows += "类型" to (if (e.isDirectory) "文件夹" else Formats.typeLabel(sel.name, false))
+                if (!e.isDirectory) {
+                    rows += "原始大小" to Formats.formatSize(e.size)
+                    e.packedSize?.let { rows += "压缩后大小" to Formats.formatSize(it) }
+                }
+                rows += "修改时间" to Formats.formatDate(e.modifiedMillis)
+                rows += "是否加密" to (if (e.encrypted) "是" else "否")
+                e.crc?.let { rows += "CRC32" to it }
+                e.method?.let { rows += "压缩方法" to it }
+                if (e.attributes.isNotBlank()) rows += "属性" to e.attributes
+                dialog = AppDialog.Info(sel.name, "压缩包条目信息", rows)
+            }
+            loc is Location.Archive -> {
+                val listing = currentListing
+                val archive = loc.archive
+                val rows = ArrayList<Pair<String, String>>()
+                rows += "文件名" to (archive.fileName?.toString() ?: "")
+                rows += "完整路径" to archive.toString()
+                rows += "压缩格式" to (listing?.formatLabel ?: Formats.formatLabelForArchive(archive))
+                rows += "文件大小" to Formats.formatSize(runCatching { Files.size(archive) }.getOrDefault(0L))
+                listing?.let { l ->
+                    rows += "包含内容" to "${l.fileCount} 个文件，${l.folderCount} 个文件夹"
+                    rows += "解压后大小" to Formats.formatSize(l.totalSize)
+                    if (l.totalPacked > 0) {
+                        rows += "压缩包数据" to Formats.formatSize(l.totalPacked)
+                        rows += "压缩率" to Formats.compressRatio(l.totalSize, l.totalPacked)
+                    }
+                    if (l.encryptedCount > 0) rows += "加密条目" to "${l.encryptedCount} 个"
+                }
+                rows += "修改时间" to Formats.formatDate(runCatching { Files.getLastModifiedTime(archive).toMillis() }.getOrNull())
+                dialog = AppDialog.Info(archive.fileName?.toString() ?: "压缩包信息", "压缩包属性", rows)
+            }
+            sel != null -> {
+                val rows = ArrayList<Pair<String, String>>()
+                rows += "名称" to sel.name
+                sel.fsPath?.let { rows += "完整路径" to it.toString() }
+                rows += "类型" to sel.typeLabel
+                if (!sel.isDirectory) rows += "大小" to Formats.formatSize(sel.size)
+                rows += "修改时间" to Formats.formatDate(sel.modified)
+                dialog = AppDialog.Info(sel.name, "文件属性", rows)
+            }
+            else -> toast("请选择要查看信息的项目", ToastKind.INFO)
+        }
+    }
+
+    fun previewSelected() {
+        if (isBusy) return
+        val loc = location as? Location.Archive ?: return
+        val sel = selectedItem ?: return
+        val entry = sel.entry ?: return
+        if (sel.isDirectory) return
+        previewEntry(loc.archive, entry)
+    }
+
+    fun previewEntry(archive: Path, entry: ArchiveEntry) {
+        val key = archiveKey(archive)
+        if (entry.encrypted && archivePasswords[key].isNullOrEmpty()) {
+            promptPassword("需要密码", "该文件已加密，请输入密码后预览。", onSubmit = { entered ->
+                dialog = null
+                archivePasswords[key] = entered
+                dialog = AppDialog.Preview(archive, entry)
+            })
+            return
+        }
+        dialog = AppDialog.Preview(archive, entry)
+    }
+
+    fun previewPasswordFailed(archive: Path, entry: ArchiveEntry) {
+        val key = archiveKey(archive)
+        archivePasswords.remove(key)
+        loadedById.remove(key)
+        loadedWithPassword.remove(key)
+        promptPassword("密码错误", "请重新输入预览文件的密码。", onSubmit = { entered ->
+            dialog = null
+            archivePasswords[key] = entered
+            dialog = AppDialog.Preview(archive, entry)
+        })
+    }
+
+    suspend fun loadEntryBytes(archive: Path, entry: ArchiveEntry): PreviewResult = withContext(Dispatchers.IO) {
+        try {
+            PreviewResult.Success(service.extractEntryBytes(archive, entry, archivePasswords[archiveKey(archive)]))
+        } catch (e: ArchiveException) {
+            if (e.passwordRequired) PreviewResult.NeedPassword(e.message ?: "该文件已加密，请输入密码。")
+            else PreviewResult.Failed(e.message ?: "读取文件失败")
+        } catch (t: Throwable) {
+            PreviewResult.Failed(t.message ?: "读取文件失败")
+        }
+    }
+
+    /** Stops an in-flight preview read when retrying or leaving the preview dialog. */
+    fun cancelPreviewRead() {
+        if (task == null) service.cancelCurrent()
+    }
+
+    private fun uniqueFilePath(dir: Path, name: String): Path {
+        val first = dir.resolve(name)
+        if (!Files.exists(first)) return first
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var index = 1
+        while (true) {
+            val candidate = dir.resolve("$base ($index)$ext")
+            if (!Files.exists(candidate)) return candidate
+            index++
+        }
+    }
+
+    fun extractEntryToFile(archive: Path, entry: ArchiveEntry, destinationDir: Path, onDone: (Path?) -> Unit) {
+        val key = archiveKey(archive)
+        val pw = archivePasswords[key]
+        val name = entry.path.substringAfterLast('/').ifBlank { "文件" }
+        val targetDir = destinationDir.toAbsolutePath().normalize()
+        scope.launch {
+            var result: Path? = null
+            var passwordError = false
+            var errorText: String? = null
+            withContext(Dispatchers.IO) {
+                try {
+                    Files.createDirectories(targetDir)
+                    val out = uniqueFilePath(targetDir, name)
+                    service.extractEntryToFile(archive, entry, out, pw)
+                    result = out
+                } catch (e: ArchiveException) {
+                    if (e.passwordRequired) passwordError = true
+                    else errorText = e.message ?: "无法提取该文件"
+                } catch (t: Throwable) {
+                    errorText = t.message ?: "无法提取该文件"
+                }
+            }
+            when {
+                passwordError -> promptPassword("需要密码", "该文件已加密，请输入密码。", onSubmit = { entered ->
+                    dialog = null
+                    archivePasswords[key] = entered
+                    extractEntryToFile(archive, entry, targetDir, onDone)
+                })
+                errorText != null -> showAlert("提取失败", errorText ?: "无法提取该文件")
+                else -> onDone(result)
+            }
+        }
+    }
+
+    fun extractSelectedEntryDialog() {
+        if (isBusy) return
+        val loc = location as? Location.Archive ?: return
+        val sel = selectedItem ?: return
+        val entry = sel.entry ?: return
+        val dir = FilePickers.pickDirectory(window, "选择保存位置", loc.archive.parent)
+        if (dir == null) return
+        extractEntryToFile(loc.archive, entry, dir) { out ->
+            if (out != null) toast("已提取到：$out", ToastKind.SUCCESS)
+        }
+    }
+
+    // ------------------------------------------------------------------ recents / quick access
+
+    private fun addRecent(archive: Path) {
+        val p = archive.toAbsolutePath().normalize().toString()
+        val updated = (listOf(p) + settings.recent.filter { it != p }).take(12)
+        val newSettings = settings.copy(recent = updated)
+        settings = newSettings
+        store.save(newSettings)
+    }
+
+    fun openRecent(pathStr: String) {
+        val p = runCatching { Paths.get(pathStr) }.getOrNull()
+        if (p == null || !Files.isRegularFile(p)) {
+            val updated = settings.copy(recent = settings.recent.filter { it != pathStr })
+            settings = updated
+            store.save(updated)
+            toast("该文件已不存在，已从最近记录中移除", ToastKind.WARNING)
+            return
+        }
+        navigateTo(Location.Archive(p))
+    }
+
+    fun removeRecent(pathStr: String) {
+        val updated = settings.copy(recent = settings.recent.filter { it != pathStr })
+        settings = updated
+        store.save(updated)
+    }
+
+    // ------------------------------------------------------------------ actions (UI triggers)
+
+    fun addAction() {
+        if (task != null) return
+        when (val loc = location) {
+            is Location.Archive -> addToCurrentArchive()
+            is Location.Fs -> {
+                val picked = FilePickers.pickFiles(
+                    parent = window,
+                    title = "选择要压缩的文件或文件夹",
+                    startDir = loc.dir,
+                    multi = true,
+                    directories = true,
+                    files = true
+                )
+                if (picked.isNotEmpty()) openCompressDialog(picked)
+            }
+        }
+    }
+
+    fun openArchiveFileDialog() {
+        if (task != null) return
+        val start = when (val loc = location) {
+            is Location.Fs -> loc.dir
+            is Location.Archive -> loc.archive.parent
+        }
+        val file = FilePickers.pickFile(window, "打开压缩包", start) ?: return
+        if (Files.isDirectory(file)) {
+            navigateTo(Location.Fs(file))
+        } else if (Formats.isArchiveName(file.fileName?.toString() ?: "")) {
+            navigateTo(Location.Archive(file))
+        } else {
+            toast("请选择 ZIP、7Z、RAR 等压缩包文件", ToastKind.WARNING)
+        }
+    }
+
+    fun extractSelectedArchiveDialog() {
+        if (isBusy) return
+        val target = archiveTarget
+        if (target == null) {
+            toast("请先选择一个压缩包", ToastKind.WARNING)
+            return
+        }
+        openExtractDialog(target)
+    }
+
+    fun selectAll() {
+        // Single-selection model: keep first item selected for keyboard convenience.
+        selectedKey = visibleItems.firstOrNull()?.key
+    }
+
+    fun requestExit() {
+        if (task != null) {
+            if (dialog is AppDialog.Confirm) return
+            dialog = AppDialog.Confirm(
+                title = "任务进行中",
+                message = "当前有任务正在进行，退出将取消任务并清理未完成的临时文件，目标位置会保持原样。",
+                confirmLabel = "取消任务并退出",
+                danger = true,
+                onConfirm = {
+                    dialog = null
+                    exitCallback = onExit
+                    if (!cancelRequested) {
+                        cancelRequested = true
+                        cancelTaskNow()
+                    }
+                }
+            )
+        } else {
+            onExit()
+        }
+    }
+
+    fun quit() = requestExit()
+
+    fun dispose() {
+        loadJob?.cancel()
+        toastJob?.cancel()
+        service.cancelCurrent()
+    }
+
+    // ------------------------------------------------------------------ task runner
+
+    private var syncRunner: (() -> Unit)? = null
+
+    private fun runTask(
+        title: String,
+        subtitle: String,
+        block: (onProgress: (Int, String) -> Unit) -> Unit,
+        onSuccess: () -> Unit,
+        onPasswordError: (() -> Unit)? = null,
+        onError: (String) -> Unit
+    ) {
+        if (task != null) return
+        cancelRequested = false
+        exitCallback = null
+        task = TaskState(title = title, subtitle = subtitle, percent = 0, message = "正在准备…")
+        syncRunner = null
+        scope.launch {
+            var progressValue = 0
+            var messageValue = "正在处理…"
+            val error: Throwable? = withContext(Dispatchers.IO) {
+                try {
+                    block { p, msg ->
+                        progressValue = p.coerceIn(0, 100)
+                        if (msg.isNotBlank()) messageValue = msg
+                        scope.launch(Dispatchers.Main) {
+                            task = task?.copy(percent = progressValue, message = messageValue)
+                        }
+                    }
+                    null
+                } catch (t: Throwable) {
+                    t
+                }
+            }
+            task = null
+            syncRunner = null
+            val pendingExit = exitCallback
+            exitCallback = null
+            if (pendingExit != null) {
+                runCatching { pendingExit() }
+                return@launch
+            }
+            when {
+                error == null -> onSuccess()
+                error is ArchiveException && error.message == "操作已取消" -> toast("已取消操作，未完成的临时内容已清理", ToastKind.WARNING)
+                error is ArchiveException && error.passwordRequired && onPasswordError != null -> onPasswordError()
+                else -> onError(error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun requestCancelTask() {
+        val current = task ?: return
+        if (!current.cancellable) return
+        if (dialog is AppDialog.Confirm) return
+        dialog = AppDialog.Confirm(
+            title = "取消任务",
+            message = "确定要取消 “${current.title}” 吗？\n已生成的部分文件会被自动清理，目标位置保持原样。",
+            confirmLabel = "取消任务",
+            cancelLabel = "继续任务",
+            danger = true,
+            onConfirm = {
+                dialog = null
+                if (!cancelRequested) {
+                    cancelRequested = true
+                    cancelTaskNow()
+                }
+            }
+        )
+    }
+
+    fun cancelTask() = requestCancelTask()
+
+    private fun cancelTaskNow() {
+        syncRunner?.invoke()
+        service.cancelCurrent()
+    }
+
+    fun updateTaskProgress(progress: TaskProgress) {
+        task = task?.copy(percent = progress.percent, message = progress.message)
+    }
+}
