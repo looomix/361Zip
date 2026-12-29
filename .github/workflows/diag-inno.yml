@@ -1,0 +1,107 @@
+name: diag-inno
+
+on:
+  push:
+    paths:
+      - ".github/workflows/diag-inno.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Inno Setup and run diagnostic installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inno = 'C:\Program Files (x86)\Inno Setup 6'
+          if (-not (Test-Path "$inno\ISCC.exe")) {
+            $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+            $setup = "$env:RUNNER_TEMP\innosetup-6.7.4.exe"
+            Invoke-WebRequest -Uri $url -OutFile $setup
+            Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          }
+          $d = Join-Path $env:RUNNER_TEMP 'innodiag'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          'x' | Set-Content (Join-Path $d 'dummy.txt') -Encoding ASCII
+          $iss = Join-Path $d 'diag.iss'
+          @'
+[Setup]
+AppId={{AAAAAAAA-1111-2222-3333-444444444444}
+AppName=InnoDiag
+AppVersion=1.0
+DefaultDirName={localappdata}\Programs\InnoDiag
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=.
+OutputBaseFilename=InnoDiagSetup
+UninstallDisplayName=InnoDiag
+[Files]
+Source: "dummy.txt"; DestDir: "{app}"
+[Registry]
+Root: HKA; Subkey: "Software\InnoDiag"; ValueType: string; ValueName: "Installed"; ValueData: "1"; Flags: uninsdeletekey
+[Code]
+const DiagKey = 'Software\InnoDiag\Backup';
+procedure LogMsg(S: String);
+begin
+  SaveStringToFile(ExpandConstant('{localappdata}') + '\innodiag.log', S + #13#10, True);
+end;
+procedure CurStepChanged(CurStep: TSetupStep);
+var V: String; Ok: Boolean;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RegWriteStringValue(HKCU64, DiagKey, 'enabled', '1');
+    RegWriteStringValue(HKCU64, 'Software\Classes\.innotest', '', 'InnoDiag.Prog');
+    Ok := RegQueryStringValue(HKCU64, DiagKey, 'enabled', V);
+    LogMsg('installed key=' + IntToStr(Ord(RegKeyExists(HKCU64, DiagKey))) + ' ok=' + IntToStr(Ord(Ok)) + ' v=' + V);
+  end;
+end;
+function InitializeUninstall(): Boolean;
+var V: String; Ok: Boolean;
+begin
+  Ok := RegQueryStringValue(HKCU64, DiagKey, 'enabled', V);
+  LogMsg('uninit key=' + IntToStr(Ord(RegKeyExists(HKCU64, DiagKey))) + ' ok=' + IntToStr(Ord(Ok)) + ' v=' + V);
+  if Ok then
+  begin
+    RegWriteStringValue(HKCU64, 'Software\Classes\.innotest', '', 'Restored.Prog');
+    LogMsg('restored');
+  end;
+  Result := True;
+end;
+'@ | Set-Content -LiteralPath $iss -Encoding UTF8
+          & "$inno\ISCC.exe" $iss | Select-Object -Last 4
+          $installer = Join-Path $d 'InnoDiagSetup.exe'
+          Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $log = Join-Path $env:LOCALAPPDATA 'innodiag.log'
+          $report = @()
+          $report += '--- after install log ---'
+          if (Test-Path $log) { $report += Get-Content $log }
+          $report += "after install class=[$((Get-ItemProperty 'HKCU:\Software\Classes\.innotest' -ErrorAction SilentlyContinue).'(default)')]"
+          $unins = Join-Path $env:LOCALAPPDATA 'Programs\InnoDiag\unins000.exe'
+          $report += "unins=$(Test-Path $unins)"
+          if (Test-Path $unins) {
+            Start-Process -FilePath $unins -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+            Start-Sleep -Seconds 2
+          }
+          $report += '--- final log ---'
+          if (Test-Path $log) { $report += Get-Content $log }
+          $report += "after uninstall class=[$((Get-ItemProperty 'HKCU:\Software\Classes\.innotest' -ErrorAction SilentlyContinue).'(default)')] key=$(Test-Path 'HKCU:\Software\InnoDiag')"
+          $report | Out-File -FilePath verify-result.txt -Encoding utf8
+
+      - name: Save report
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add verify-result.txt
+          git commit -m 'test: inno diagnostic report [skip ci]' || true
+          git push || true
