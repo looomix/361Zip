@@ -31,55 +31,56 @@ jobs:
             New-Item -ItemType Directory -Force -Path $d | Out-Null
             'x' | Set-Content (Join-Path $d 'dummy.txt') -Encoding ASCII
             $iss = Join-Path $d 'diag.iss'
-            @'
-[Setup]
-AppId={{AAAAAAAA-1111-2222-3333-444444444444}
-AppName=InnoDiag
-AppVersion=1.0
-DefaultDirName={localappdata}\Programs\InnoDiag
-DisableProgramGroupPage=yes
-DisableDirPage=yes
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
-OutputDir=.
-OutputBaseFilename=InnoDiagSetup
-UninstallDisplayName=InnoDiag
-[Files]
-Source: "dummy.txt"; DestDir: "{app}"
-[Registry]
-Root: HKA; Subkey: "Software\InnoDiag"; ValueType: string; ValueName: "Installed"; ValueData: "1"; Flags: uninsdeletekey
-[Code]
-const DiagKey = 'Software\InnoDiag\Backup';
-procedure LogMsg(S: String);
-begin
-  SaveStringToFile(ExpandConstant('{localappdata}') + '\innodiag.log', S + #13#10, True);
-end;
-procedure CurStepChanged(CurStep: TSetupStep);
-var V: String; Ok: Boolean;
-begin
-  if CurStep = ssPostInstall then
-  begin
-    RegWriteStringValue(HKCU64, DiagKey, 'enabled', '1');
-    RegWriteStringValue(HKCU64, 'Software\Classes\.innotest', '', 'InnoDiag.Prog');
-    Ok := RegQueryStringValue(HKCU64, DiagKey, 'enabled', V);
-    LogMsg('installed key=' + IntToStr(Ord(RegKeyExists(HKCU64, DiagKey))) + ' ok=' + IntToStr(Ord(Ok)) + ' v=' + V);
-  end;
-end;
-function InitializeUninstall(): Boolean;
-var V: String; Ok: Boolean;
-begin
-  Ok := RegQueryStringValue(HKCU64, DiagKey, 'enabled', V);
-  LogMsg('uninit key=' + IntToStr(Ord(RegKeyExists(HKCU64, DiagKey))) + ' ok=' + IntToStr(Ord(Ok)) + ' v=' + V);
-  if Ok then
-  begin
-    RegWriteStringValue(HKCU64, 'Software\Classes\.innotest', '', 'Restored.Prog');
-    LogMsg('restored');
-  end;
-  Result := True;
-end;
-'@ | Set-Content -LiteralPath $iss -Encoding UTF8
+            $lines = @(
+              '[Setup]',
+              'AppId={{AAAAAAAA-1111-2222-3333-444444444444}',
+              'AppName=InnoDiag',
+              'AppVersion=1.0',
+              'DefaultDirName={localappdata}\Programs\InnoDiag',
+              'DisableProgramGroupPage=yes',
+              'DisableDirPage=yes',
+              'PrivilegesRequired=lowest',
+              'PrivilegesRequiredOverridesAllowed=dialog',
+              'ArchitecturesAllowed=x64compatible',
+              'ArchitecturesInstallIn64BitMode=x64compatible',
+              'OutputDir=.',
+              'OutputBaseFilename=InnoDiagSetup',
+              'UninstallDisplayName=InnoDiag',
+              '[Files]',
+              'Source: "dummy.txt"; DestDir: "{app}"',
+              '[Registry]',
+              'Root: HKA; Subkey: "Software\InnoDiag"; ValueType: string; ValueName: "Installed"; ValueData: "1"; Flags: uninsdeletekey',
+              '[Code]',
+              "const DiagKey = 'Software\InnoDiag\Backup';",
+              'procedure LogMsg(S: String);',
+              'begin',
+              "  SaveStringToFile(ExpandConstant('{localappdata}') + '\innodiag.log', S + #13#10, True);",
+              'end;',
+              'procedure CurStepChanged(CurStep: TSetupStep);',
+              'var V: String; Ok: Boolean;',
+              'begin',
+              '  if CurStep = ssPostInstall then',
+              '  begin',
+              "    RegWriteStringValue(HKCU64, DiagKey, 'enabled', '1');",
+              "    RegWriteStringValue(HKCU64, 'Software\Classes\.innotest', '', 'InnoDiag.Prog');",
+              "    Ok := RegQueryStringValue(HKCU64, DiagKey, 'enabled', V);",
+              "    LogMsg('installed key=' + IntToStr(Ord(RegKeyExists(HKCU64, DiagKey))) + ' ok=' + IntToStr(Ord(Ok)) + ' v=' + V);",
+              '  end;',
+              'end;',
+              'function InitializeUninstall(): Boolean;',
+              'var V: String; Ok: Boolean;',
+              'begin',
+              "  Ok := RegQueryStringValue(HKCU64, DiagKey, 'enabled', V);",
+              "  LogMsg('uninit key=' + IntToStr(Ord(RegKeyExists(HKCU64, DiagKey))) + ' ok=' + IntToStr(Ord(Ok)) + ' v=' + V);",
+              '  if Ok then',
+              '  begin',
+              "    RegWriteStringValue(HKCU64, 'Software\Classes\.innotest', '', 'Restored.Prog');",
+              "    LogMsg('restored');",
+              '  end;',
+              '  Result := True;',
+              'end;'
+            )
+            $lines | Set-Content -LiteralPath $iss -Encoding UTF8
             $out = & "$inno\ISCC.exe" $iss 2>&1
             $report += '--- iscc ---'
             $report += ($out | Select-Object -Last 8)
