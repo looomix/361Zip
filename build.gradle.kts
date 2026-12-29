@@ -81,6 +81,9 @@ compose.desktop {
             }
 
             linux {
+                // jpackage/Debian package names must start with an ASCII letter;
+                // the displayed launcher name stays 361Zip.
+                packageName = "zip361"
                 menuGroup = "Utility"
                 shortcut = true
                 iconFile.set(rootProject.layout.buildDirectory.file("icons/icon.png").get().asFile)
