@@ -127,15 +127,30 @@ class SevenZipRunner(val binary: Path) {
             try {
                 InputStreamReader(process.inputStream, StandardCharsets.UTF_8).use { r ->
                     val buf = CharArray(1024)
+                    // Windows emits CRLF. Treat the pair as one line break; otherwise the LF after
+                    // CR would insert a blank line between every technical-listing field.
+                    var skipLfAfterCr = false
                     while (true) {
                         val n = r.read(buf)
                         if (n < 0) break
                         for (i in 0 until n) {
                             val c = buf[i]
-                            if (c == '\n') flushToken(true)
-                            else if (c == '\r') flushToken(true)
-                            else if (c == '\b') flushToken(false)
-                            else token.append(c)
+                            when {
+                                c == '\n' && skipLfAfterCr -> skipLfAfterCr = false
+                                c == '\n' -> flushToken(true)
+                                c == '\r' -> {
+                                    flushToken(true)
+                                    skipLfAfterCr = true
+                                }
+                                c == '\b' -> {
+                                    flushToken(false)
+                                    skipLfAfterCr = false
+                                }
+                                else -> {
+                                    token.append(c)
+                                    skipLfAfterCr = false
+                                }
+                            }
                         }
                     }
                 }

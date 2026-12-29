@@ -82,7 +82,7 @@ compose.desktop {
 
             linux {
                 // jpackage/Debian package names must start with an ASCII letter;
-                // the displayed launcher name stays 361Zip.
+                // the display/application launcher name remains 361Zip.
                 packageName = "zip361"
                 menuGroup = "Utility"
                 shortcut = true

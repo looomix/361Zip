@@ -76,10 +76,8 @@ class PolishTest {
             val store = SettingsStore(settingsFile, allowLegacyMigration = false)
             store.save(AppSettings(recent = listOf("/a.zip", "/a.zip", "/b.zip")))
             val loaded = SettingsStore(settingsFile, allowLegacyMigration = false).load()
-            assertEquals(
-                listOf(PathKeys.normalize("/a.zip"), PathKeys.normalize("/b.zip")),
-                loaded.recent
-            )
+            // Deduplication uses normalized keys while preserving the first display spelling.
+            assertEquals(listOf("/a.zip", "/b.zip"), loaded.recent)
         } finally {
             tmp.toFile().deleteRecursively()
         }
