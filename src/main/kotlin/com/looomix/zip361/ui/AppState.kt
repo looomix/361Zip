@@ -14,7 +14,13 @@ import com.looomix.zip361.core.ArchiveListing
 import com.looomix.zip361.core.ArchiveService
 import com.looomix.zip361.core.CompressionLevel
 import com.looomix.zip361.core.CompressionOptions
+import com.looomix.zip361.core.DiagnosticLog
+import com.looomix.zip361.core.ErrorAdvice
 import com.looomix.zip361.core.EngineStatus
+import com.looomix.zip361.core.PathKeys
+import com.looomix.zip361.core.PathPreflight
+import com.looomix.zip361.core.RelativeTime
+import com.looomix.zip361.core.SearchQuery
 import com.looomix.zip361.core.FileKind
 import com.looomix.zip361.core.FilePickers
 import com.looomix.zip361.core.Formats
@@ -47,7 +53,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 const val PROJECT_URL = "https://github.com/looomix/361Zip"
 const val AUTHOR_EMAIL = "wu011111@gmail.com"
-const val APP_VERSION = "1.1.2"
+const val APP_VERSION = "1.1.3"
 
 data class CompressForm(
     val output: String,
@@ -61,7 +67,7 @@ data class CompressForm(
 
 sealed interface AppDialog {
     data class Compress(val sources: List<Path>, val form: CompressForm) : AppDialog
-    data class Extract(val archive: Path, val destination: Path, val password: String, val overwrite: Boolean) : AppDialog
+    data class Extract(val archive: Path, val destination: Path, val password: String, val overwrite: Boolean, val openAfter: Boolean = false) : AppDialog
     data class Password(val title: String, val hint: String, val onSubmit: (String) -> Unit) : AppDialog
     data class Confirm(
         val title: String,
@@ -83,7 +89,9 @@ data class TaskState(
     val subtitle: String,
     val percent: Int = 0,
     val message: String = "正在准备…",
-    val cancellable: Boolean = true
+    val cancellable: Boolean = true,
+    val startedAt: Long = System.currentTimeMillis(),
+    val indeterminate: Boolean = false
 )
 
 enum class ToastKind { INFO, SUCCESS, ERROR, WARNING }
@@ -132,6 +140,12 @@ class AppState(
     var errorMessage by mutableStateOf<String?>(null)
         private set
     var selectedKey by mutableStateOf<String?>(null)
+        private set
+    val selectedKeys = mutableStateListOf<String>()
+    @Volatile var ctrlHeld: Boolean = false
+    @Volatile var shiftHeld: Boolean = false
+    private var typeAhead = ""
+    private var typeAheadAt = 0L
     var filter by mutableStateOf("")
     var sort by mutableStateOf(SortSpec(SortField.NAME, true))
         private set
@@ -168,6 +182,8 @@ class AppState(
     private var pendingSelect: String? = null
     private var cancelRequested = false
     private var exitCallback: (() -> Unit)? = null
+    var lastTaskElapsedMs: Long = 0L
+        private set
 
     private val service = ArchiveService {
         engine?.binary ?: SevenZipEngine.locate(settings.customEngine).binary
@@ -208,10 +224,8 @@ class AppState(
 
     val isBusy: Boolean get() = loading || task != null
 
-    private fun matchesFilter(item: UiItem, q: String): Boolean {
-        val t = q.trim()
-        return t.isEmpty() || item.name.contains(t, ignoreCase = true) || item.typeLabel.contains(t, ignoreCase = true)
-    }
+    private fun matchesFilter(item: UiItem, q: String): Boolean =
+        SearchQuery.matches(item.name, item.typeLabel, q)
 
     private val visibleItemsState = derivedStateOf {
         val q = filter
@@ -223,6 +237,13 @@ class AppState(
 
     val selectedItem: UiItem?
         get() = selectedKey?.let { key -> visibleItems.firstOrNull { it.key == key } }
+
+    val selectedItems: List<UiItem>
+        get() = selectedKeys.mapNotNull { key -> visibleItems.firstOrNull { it.key == key } }
+            .ifEmpty { listOfNotNull(selectedItem) }
+
+    val selectedFileSystemPaths: List<Path>
+        get() = selectedItems.mapNotNull { it.fsPath }.distinct()
 
     val archiveTarget: Path?
         get() = when (val loc = location) {
@@ -273,8 +294,11 @@ class AppState(
 
     fun updateFilter(q: String) {
         filter = q
-        val key = selectedKey ?: return
-        if (visibleItems.none { it.key == key }) selectedKey = null
+        val visibleKeys = visibleItems.map { it.key }.toSet()
+        selectedKeys.retainAll { it in visibleKeys }
+        if (selectedKey != null && selectedKey !in visibleKeys) {
+            selectedKey = selectedKeys.lastOrNull()
+        }
     }
 
     fun requestFilterFocus() {
@@ -284,14 +308,53 @@ class AppState(
     fun clearFilterAndBlur() {
         filter = ""
         val key = selectedKey
-        if (key != null && items.none { it.key == key }) selectedKey = null
+        if (key != null && items.none { it.key == key }) selectOnly(null)
         filterBlurTick++
+    }
+
+    fun selectOnly(key: String?) {
+        selectedKey = key
+        selectedKeys.clear()
+        if (key != null) selectedKeys.add(key)
+    }
+
+    fun toggleSelection(key: String) {
+        if (key in selectedKeys) {
+            selectedKeys.remove(key)
+            if (selectedKey == key) selectedKey = selectedKeys.lastOrNull()
+        } else {
+            selectedKeys.add(key)
+            selectedKey = key
+        }
+    }
+
+    fun selectRangeTo(key: String) {
+        val list = visibleItems
+        val anchorIndex = list.indexOfFirst { it.key == (selectedKey ?: key) }
+        val targetIndex = list.indexOfFirst { it.key == key }
+        if (anchorIndex < 0 || targetIndex < 0) {
+            selectOnly(key)
+            return
+        }
+        val from = minOf(anchorIndex, targetIndex)
+        val to = maxOf(anchorIndex, targetIndex)
+        selectedKeys.clear()
+        selectedKeys.addAll(list.subList(from, to + 1).map { it.key })
+        selectedKey = key
+    }
+
+    fun handleRowClick(key: String, ctrl: Boolean = ctrlHeld, shift: Boolean = shiftHeld) {
+        when {
+            shift -> selectRangeTo(key)
+            ctrl -> toggleSelection(key)
+            else -> selectOnly(key)
+        }
     }
 
     fun selectRelative(delta: Int) {
         val list = visibleItems
         if (list.isEmpty()) {
-            selectedKey = null
+            selectOnly(null)
             return
         }
         val current = list.indexOfFirst { it.key == selectedKey }
@@ -299,19 +362,61 @@ class AppState(
             current < 0 -> if (delta >= 0) 0 else list.lastIndex
             else -> (current + delta).coerceIn(0, list.lastIndex)
         }
-        selectedKey = list[next].key
+        selectOnly(list[next].key)
     }
 
-    fun selectFirst() {
-        selectedKey = visibleItems.firstOrNull()?.key
+    fun selectFirst() = selectOnly(visibleItems.firstOrNull()?.key)
+
+    fun selectLast() = selectOnly(visibleItems.lastOrNull()?.key)
+
+    fun selectAll() {
+        val keys = visibleItems.map { it.key }
+        selectedKeys.clear()
+        selectedKeys.addAll(keys)
+        selectedKey = keys.firstOrNull()
     }
 
-    fun selectLast() {
-        selectedKey = visibleItems.lastOrNull()?.key
+    fun typeAheadSelect(char: Char) {
+        if (!char.isLetterOrDigit()) return
+        val now = System.currentTimeMillis()
+        if (now - typeAheadAt > 900) typeAhead = ""
+        typeAheadAt = now
+        typeAhead += char.lowercaseChar()
+        val query = typeAhead
+        val currentIndex = visibleItems.indexOfFirst { it.key == selectedKey }
+        val ordered = if (currentIndex < 0) visibleItems else
+            visibleItems.drop(currentIndex + 1) + visibleItems.take(currentIndex + 1)
+        val match = ordered.firstOrNull { it.name.lowercase(Locale.getDefault()).startsWith(query) }
+            ?: visibleItems.firstOrNull { it.name.lowercase(Locale.getDefault()).contains(query) }
+        if (match != null) selectOnly(match.key)
     }
 
     fun openSelected() {
         selectedItem?.let { openItem(it) }
+    }
+
+    fun compressSelectedPaths() {
+        val paths = selectedFileSystemPaths
+        if (paths.isEmpty()) {
+            toast("请先选择一个或多个文件/文件夹", ToastKind.INFO)
+            return
+        }
+        openCompressDialog(paths)
+    }
+
+    fun copySelectedPath() {
+        val path = selectedItem?.fsPath?.toString()
+            ?: (location as? Location.Archive)?.let { loc ->
+                val e = selectedItem?.entry?.path
+                if (e.isNullOrBlank()) loc.archive.toString() else "${loc.archive}/$e"
+            }
+        if (path != null) {
+            runCatching {
+                java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                    .setContents(java.awt.datatransfer.StringSelection(path), null)
+            }
+            toast("路径已复制到剪贴板", ToastKind.SUCCESS)
+        }
     }
 
     // ------------------------------------------------------------------ engine
@@ -333,7 +438,7 @@ class AppState(
         backStack.add(location)
         forwardStack.clear()
         location = target
-        selectedKey = null
+        selectOnly(null)
         filter = ""
         pendingSelect = null
         if (target is Location.Archive) addRecent(target.archive)
@@ -368,6 +473,11 @@ class AppState(
             }
         }
     }
+
+    fun navigateToFs(dir: Path) = navigateTo(Location.Fs(dir.toAbsolutePath().normalize()))
+
+    fun navigateToArchiveInner(archive: Path, innerDir: String) =
+        navigateTo(Location.Archive(archive.toAbsolutePath().normalize(), innerDir.trim('/')))
 
     fun goBack() {
         if (backStack.isEmpty()) return
@@ -741,6 +851,19 @@ class AppState(
         }
     }
 
+    fun updateColumnWidth(column: String, width: Int, persist: Boolean = false) {
+        val clamped = width.coerceIn(72, 260)
+        val updated = when (column) {
+            "size" -> settings.copy(colSizeWidth = clamped)
+            "packed" -> settings.copy(colPackedWidth = clamped)
+            "type" -> settings.copy(colTypeWidth = clamped)
+            "date" -> settings.copy(colDateWidth = clamped)
+            else -> return
+        }
+        settings = updated
+        if (persist) store.save(updated)
+    }
+
     // ------------------------------------------------------------------ compress
 
     private fun nextAvailablePath(baseDir: Path, baseName: String, ext: String): Path {
@@ -813,10 +936,12 @@ class AppState(
             return "保存文件夹不存在：${parent ?: outPath}，请先创建或更换保存位置。"
         }
         if (!Files.isWritable(parent)) return "保存文件夹不可写，请更换输出位置：$parent"
+        PathPreflight.directoryWritable(parent)?.let { return it }
         val absSources = sources.map { it.toAbsolutePath().normalize() }.distinct()
         if (absSources.isEmpty()) return "没有选择要压缩的文件或文件夹。"
         val withExt = withExtension(outPath, form.format)
         if (Files.isDirectory(withExt)) return "输出位置已存在同名文件夹：$withExt，请更换文件名。"
+        PathPreflight.outputWritable(withExt)?.let { return it }
         if (absSources.any { it == outPath || it == withExt }) return "输出文件不能和要压缩的源文件相同。"
         if (absSources.any { src -> Files.isDirectory(src) && (outPath.startsWith(src) || withExt.startsWith(src)) }) {
             return "输出文件不能保存在要压缩的文件夹内部，请选择其他保存位置。"
@@ -937,7 +1062,13 @@ class AppState(
                 addRecent(outputArtifact)
                 val size = outputDisplaySize(out, isVolume)
                 val label = if (isVolume) "${out.fileName} 分卷" else out.fileName.toString()
-                toast("压缩完成：$label（${Formats.formatSize(size)}）", ToastKind.SUCCESS)
+                val seconds = (lastTaskElapsedMs / 1000).coerceAtLeast(1)
+                toast(
+                    "压缩完成：$label（${Formats.formatSize(size)}，${seconds} 秒）",
+                    ToastKind.SUCCESS,
+                    actionLabel = "打开目录",
+                    onAction = { FilePickers.openInSystem(out.parent ?: out) }
+                )
                 val loc = location
                 if (loc is Location.Fs && out.parent == loc.dir) {
                     pendingSelect = outputArtifact.toString()
@@ -1051,7 +1182,8 @@ class AppState(
             archive = archive,
             destination = defaultDest,
             password = archivePasswords[key].orEmpty(),
-            overwrite = false
+            overwrite = false,
+            openAfter = settings.openAfterExtract
         )
     }
 
@@ -1092,13 +1224,19 @@ class AppState(
         destination: Path,
         password: String,
         overwrite: Boolean,
-        conflictCount: Int = 0
+        conflictCount: Int = 0,
+        openAfter: Boolean = settings.openAfterExtract
     ) {
         if (task != null) return
         val destAbs = destination.toAbsolutePath().normalize()
         if (Files.exists(destAbs) && !Files.isDirectory(destAbs)) {
             dialog = AppDialog.Extract(archive, destination, password, overwrite)
             toast("解压目标是一个文件，请选择文件夹或更改目标路径。", ToastKind.ERROR)
+            return
+        }
+        PathPreflight.directoryWritable(destAbs)?.let { error ->
+            dialog = AppDialog.Extract(archive, destination, password, overwrite)
+            toast(error, ToastKind.ERROR)
             return
         }
         if (overwrite && conflictCount != 0) {
@@ -1114,27 +1252,27 @@ class AppState(
                 danger = true,
                 onConfirm = {
                     dialog = null
-                    startExtract(archive, destAbs, overwrite, password.takeIf { it.isNotEmpty() })
+                    startExtract(archive, destAbs, overwrite, password.takeIf { it.isNotEmpty() }, openAfter)
                 }
             )
         } else {
             dialog = null
-            startExtract(archive, destAbs, overwrite, password.takeIf { it.isNotEmpty() })
+            startExtract(archive, destAbs, overwrite, password.takeIf { it.isNotEmpty() }, openAfter)
         }
     }
 
-    fun startExtractFromDialog(archive: Path, destination: Path, password: String, overwrite: Boolean) {
-        requestExtractFromDialog(archive, destination, password, overwrite, 0)
+    fun startExtractFromDialog(archive: Path, destination: Path, password: String, overwrite: Boolean, openAfter: Boolean) {
+        requestExtractFromDialog(archive, destination, password, overwrite, 0, openAfter)
     }
 
-    fun startExtract(archive: Path, destination: Path, overwrite: Boolean, password: String?) {
+    fun startExtract(archive: Path, destination: Path, overwrite: Boolean, password: String?, openAfter: Boolean = settings.openAfterExtract) {
         if (task != null) return
         val key = archiveKey(archive)
         val pw = password?.takeIf { it.isNotEmpty() } ?: archivePasswords[key]
         prepareExtraction(
             archive = archive,
             password = pw,
-            onReady = { usablePw -> doExtract(archive, destination, overwrite, usablePw) }
+            onReady = { usablePw -> doExtract(archive, destination, overwrite, usablePw, openAfter) }
         )
     }
 
@@ -1243,7 +1381,7 @@ class AppState(
         }
     }
 
-    private fun doExtract(archive: Path, destination: Path, overwrite: Boolean, password: String?) {
+    private fun doExtract(archive: Path, destination: Path, overwrite: Boolean, password: String?, openAfter: Boolean = settings.openAfterExtract) {
         val key = archiveKey(archive)
         val destAbs = destination.toAbsolutePath().normalize()
         runTask(
@@ -1253,8 +1391,14 @@ class AppState(
                 service.extract(archive, destAbs, overwrite, password, progress)
             },
             onSuccess = {
-                toast("已解压到：${destAbs}", ToastKind.SUCCESS)
-                if (settings.openAfterExtract) FilePickers.openInSystem(destAbs)
+                val seconds = (lastTaskElapsedMs / 1000).coerceAtLeast(1)
+                toast(
+                    "解压完成，用时 ${seconds} 秒：${destAbs.fileName ?: destAbs}",
+                    ToastKind.SUCCESS,
+                    actionLabel = "打开文件夹",
+                    onAction = { FilePickers.openInSystem(destAbs) }
+                )
+                if (openAfter) FilePickers.openInSystem(destAbs)
                 val loc = location
                 if (loc is Location.Fs && loc.dir == destAbs.parent) {
                     val targetDir = if (destAbs == loc.dir) loc.dir else destAbs
@@ -1288,7 +1432,13 @@ class AppState(
             onSuccess = {
                 val dest = finalDest
                 if (dest != null) {
-                    toast("已解压到：${dest}", ToastKind.SUCCESS)
+                    val seconds = (lastTaskElapsedMs / 1000).coerceAtLeast(1)
+                    toast(
+                        "智能解压完成，用时 ${seconds} 秒",
+                        ToastKind.SUCCESS,
+                        actionLabel = "打开文件夹",
+                        onAction = { FilePickers.openInSystem(dest) }
+                    )
                     if (settings.openAfterExtract) FilePickers.openInSystem(dest)
                     val parent = dest.parent
                     if (parent != null) {
@@ -1584,8 +1734,7 @@ class AppState(
 
     private fun addRecent(archive: Path) {
         val p = archive.toAbsolutePath().normalize().toString()
-        val updated = (listOf(p) + settings.recent.filter { it != p }).take(12)
-        val newSettings = settings.copy(recent = updated)
+        val newSettings = settings.copy(recent = PathKeys.dedupeRecent(listOf(p) + settings.recent, 12))
         settings = newSettings
         store.save(newSettings)
     }
@@ -1603,9 +1752,39 @@ class AppState(
     }
 
     fun removeRecent(pathStr: String) {
-        val updated = settings.copy(recent = settings.recent.filter { it != pathStr })
+        val targetKey = PathKeys.normalize(pathStr)
+        val updated = settings.copy(recent = settings.recent.filter { PathKeys.normalize(it) != targetKey })
         settings = updated
         store.save(updated)
+    }
+
+    fun revealRecent(pathStr: String) {
+        val p = runCatching { Paths.get(pathStr) }.getOrNull() ?: return
+        if (Files.exists(p)) FilePickers.openInSystem(p.parent ?: p)
+        else toast("文件已不存在：$pathStr", ToastKind.WARNING)
+    }
+
+    fun openSettingsFolder() {
+        runCatching {
+            Files.createDirectories(Platform.appDataDir)
+            FilePickers.openInSystem(Platform.appDataDir)
+        }.onFailure { toast("无法打开配置目录：${it.message}", ToastKind.ERROR) }
+    }
+
+    fun resetSettings() {
+        val updated = AppSettings(
+            recent = settings.recent,
+            windowWidth = settings.windowWidth,
+            windowHeight = settings.windowHeight,
+            windowX = settings.windowX,
+            windowY = settings.windowY,
+            windowMaximized = settings.windowMaximized
+        )
+        settings = updated
+        themePreview = null
+        store.save(updated)
+        refreshEngine()
+        toast("已恢复默认偏好设置，最近记录和窗口布局已保留", ToastKind.SUCCESS)
     }
 
     // ------------------------------------------------------------------ actions (UI triggers)
@@ -1654,11 +1833,6 @@ class AppState(
         openExtractDialog(target)
     }
 
-    fun selectAll() {
-        // Single-selection model: keep first item selected for keyboard convenience.
-        selectedKey = visibleItems.firstOrNull()?.key
-    }
-
     fun requestExit() {
         if (task != null) {
             if (dialog is AppDialog.Confirm) return
@@ -1705,18 +1879,28 @@ class AppState(
         if (task != null) return
         cancelRequested = false
         exitCallback = null
-        task = TaskState(title = title, subtitle = subtitle, percent = 0, message = "正在准备…")
+        val started = System.currentTimeMillis()
+        task = TaskState(title = title, subtitle = subtitle, percent = 0, message = "正在准备…", startedAt = started, indeterminate = true)
         syncRunner = null
         scope.launch {
             var progressValue = 0
             var messageValue = "正在处理…"
+            var sawDeterminate = false
             val error: Throwable? = withContext(Dispatchers.IO) {
                 try {
                     block { p, msg ->
-                        progressValue = p.coerceIn(0, 100)
+                        val normalized = p.coerceIn(0, 100)
+                        if (normalized > 0) {
+                            progressValue = normalized
+                            sawDeterminate = true
+                        }
                         if (msg.isNotBlank()) messageValue = msg
                         scope.launch(Dispatchers.Main) {
-                            task = task?.copy(percent = progressValue, message = messageValue)
+                            task = task?.copy(
+                                percent = progressValue,
+                                message = messageValue,
+                                indeterminate = !sawDeterminate || normalized >= 100
+                            )
                         }
                     }
                     null
@@ -1724,6 +1908,7 @@ class AppState(
                     t
                 }
             }
+            lastTaskElapsedMs = System.currentTimeMillis() - started
             task = null
             syncRunner = null
             val pendingExit = exitCallback
@@ -1733,10 +1918,25 @@ class AppState(
                 return@launch
             }
             when {
-                error == null -> onSuccess()
-                error is ArchiveException && error.message == "操作已取消" -> toast("已取消操作，未完成的临时内容已清理", ToastKind.WARNING)
-                error is ArchiveException && error.passwordRequired && onPasswordError != null -> onPasswordError()
-                else -> onError(error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName)
+                error == null -> {
+                    DiagnosticLog.record(title, true, "${subtitle}; ${lastTaskElapsedMs}ms")
+                    onSuccess()
+                }
+                error is CancellationException -> throw error
+                error is ArchiveException && error.message == "操作已取消" -> {
+                    DiagnosticLog.record(title, false, "cancelled")
+                    toast("已取消操作，未完成的临时内容已清理", ToastKind.WARNING)
+                }
+                error is ArchiveException && error.passwordRequired && onPasswordError != null -> {
+                    DiagnosticLog.record(title, false, "password required")
+                    onPasswordError()
+                }
+                else -> {
+                    val detail = (error as? ArchiveException)?.output.orEmpty()
+                    val mapped = ErrorAdvice.humanize(error?.message, detail)
+                    DiagnosticLog.record(title, false, mapped)
+                    onError(mapped)
+                }
             }
         }
     }

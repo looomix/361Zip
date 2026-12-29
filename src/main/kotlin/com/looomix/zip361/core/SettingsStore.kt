@@ -85,8 +85,11 @@ class SettingsStore(
             return raw.toIntOrNull() ?: throw IllegalArgumentException("invalid int $name: $raw")
         }
 
+        fun boundedInt(name: String, default: Int, min: Int, max: Int): Int =
+            get(name)?.trim()?.toIntOrNull()?.coerceIn(min, max) ?: default
+
         val recentRaw = get("recent").orEmpty()
-        val recent = recentRaw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(12)
+        val recent = PathKeys.dedupeRecent(recentRaw.split('\n'), 12)
         return AppSettings(
             theme = theme,
             defaultFormat = format,
@@ -99,7 +102,11 @@ class SettingsStore(
             windowHeight = intValue("windowHeight", 820),
             windowX = nullableInt("windowX"),
             windowY = nullableInt("windowY"),
-            windowMaximized = boolValue("windowMaximized", false)
+            windowMaximized = boolValue("windowMaximized", false),
+            colSizeWidth = boundedInt("colSizeWidth", 96, 72, 220),
+            colPackedWidth = boundedInt("colPackedWidth", 96, 72, 220),
+            colTypeWidth = boundedInt("colTypeWidth", 126, 80, 260),
+            colDateWidth = boundedInt("colDateWidth", 142, 110, 240)
         )
     }
 
@@ -171,6 +178,10 @@ class SettingsStore(
             settings.windowX?.let { props.setProperty("windowX", it.toString()) }
             settings.windowY?.let { props.setProperty("windowY", it.toString()) }
             props.setProperty("windowMaximized", settings.windowMaximized.toString())
+            props.setProperty("colSizeWidth", settings.colSizeWidth.toString())
+            props.setProperty("colPackedWidth", settings.colPackedWidth.toString())
+            props.setProperty("colTypeWidth", settings.colTypeWidth.toString())
+            props.setProperty("colDateWidth", settings.colDateWidth.toString())
             Files.newOutputStream(tmp).use { out ->
                 props.store(out, "361Zip settings")
             }

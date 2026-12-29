@@ -1,5 +1,10 @@
 package com.looomix.zip361.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -358,6 +363,8 @@ private fun PasswordContent(state: AppState, d: AppDialog.Password) {
             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             height = 42.dp
         )
+        Spacer(Modifier.height(8.dp))
+        Text("若输入无反应，请检查 Caps Lock 大写锁定和当前输入法。", color = colors.textMuted, fontSize = 11.sp)
     }
 }
 
@@ -628,6 +635,8 @@ private fun CompressContent(state: AppState, d: AppDialog.Compress) {
             )
         }
         Spacer(Modifier.height(4.dp))
+        Text("请再次输入密码；密码区分大小写，并建议使用字母、数字和符号组合。", color = colors.textMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppCheckbox(
                 checked = encryptNames && format == ArchiveFormat.SEVEN_ZIP && password.isNotEmpty(),
@@ -663,6 +672,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
     var dest by remember(d) { mutableStateOf(d.destination.toString()) }
     var password by remember(d) { mutableStateOf(d.password) }
     var overwrite by remember(d) { mutableStateOf(d.overwrite) }
+    var openAfter by remember(d) { mutableStateOf(d.openAfter) }
     var showPassword by remember(d) { mutableStateOf(false) }
     var formError by remember(d) { mutableStateOf<String?>(null) }
     var conflicts by remember(d) { mutableStateOf<Int?>(null) }
@@ -706,7 +716,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
             formError = error ?: "请选择有效的解压目标文件夹。"
         } else {
             formError = null
-            state.requestExtractFromDialog(d.archive, path, password, overwrite, conflicts ?: 0)
+            state.requestExtractFromDialog(d.archive, path, password, overwrite, conflicts ?: 0, openAfter)
         }
     }
     RegisterDialogEnter(state) { if (ready) submit() }
@@ -793,7 +803,11 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
             height = 40.dp
         )
         Spacer(Modifier.height(6.dp))
+        Text("密码区分大小写；若输入异常，请检查 Caps Lock 与输入法。", color = colors.textMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
         AppCheckbox(checked = overwrite, onCheckedChange = { overwrite = it }, label = "覆盖目标文件夹中已存在的同名文件")
+        Spacer(Modifier.height(4.dp))
+        AppCheckbox(checked = openAfter, onCheckedChange = { openAfter = it }, label = "完成后打开目标文件夹")
         Spacer(Modifier.height(4.dp))
         val conflictHint = when {
             !overwrite -> "同名文件不会被覆盖，自动跳过，已有的其他文件保持不变。"
@@ -1058,6 +1072,7 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
     var confirmDelete by remember(d) { mutableStateOf(d.initial.confirmDelete) }
     var engineError by remember(d) { mutableStateOf<String?>(null) }
     var validating by remember(d) { mutableStateOf(false) }
+    var resetArmed by remember(d) { mutableStateOf(false) }
 
     fun doSave() {
         if (validating) return
@@ -1094,6 +1109,24 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
         width = 580.dp,
         onClose = { state.closeDialog() },
         footer = {
+            SoftButton("配置目录", icon = Icons.Rounded.FolderOpen, onClick = { state.openSettingsFolder() })
+            Spacer(Modifier.weight(1f))
+            if (resetArmed) {
+                GradientButton(
+                    text = "再次点击确认恢复",
+                    icon = Icons.Rounded.WarningAmber,
+                    gradient = listOf(Color(0xFFFF7A7A), Color(0xFFDC3545)),
+                    onClick = {
+                        resetArmed = false
+                        state.resetSettings()
+                        state.closeDialog()
+                    }
+                )
+                Spacer(Modifier.width(10.dp))
+            } else {
+                SoftButton("恢复默认", icon = Icons.Rounded.Refresh, onClick = { resetArmed = true })
+                Spacer(Modifier.width(10.dp))
+            }
             SoftButton("取消", onClick = { state.closeDialog() })
             Spacer(Modifier.width(10.dp))
             GradientButton(
@@ -1388,6 +1421,22 @@ private fun AboutInfoRow(
 fun TaskDialog(state: AppState, task: TaskState) {
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(20.dp)
+    var now by remember(task.startedAt) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(task.startedAt) {
+        while (true) {
+            delay(500)
+            now = System.currentTimeMillis()
+        }
+    }
+    val elapsedSeconds = ((now - task.startedAt) / 1000).coerceAtLeast(0)
+    val indeterminate = task.indeterminate || task.percent <= 0
+    val infinite = rememberInfiniteTransition(label = "task-flow")
+    val flow by infinite.animateFloat(
+        initialValue = 0.12f,
+        targetValue = 0.72f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+        label = "flow-width"
+    )
     DialogOverlay(onDismiss = null) {
         Column(
             modifier = Modifier
@@ -1419,16 +1468,22 @@ fun TaskDialog(state: AppState, task: TaskState) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(colors.primarySoft)
             ) {
+                val fraction = if (indeterminate) flow else task.percent.coerceIn(2, 100) / 100f
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = (task.percent.coerceIn(0, 100)).coerceAtLeast(2) / 100f)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF38B6FF), Color(0xFF1466E8))))
+                        .fillMaxWidth(fraction = fraction.coerceIn(0.04f, 1f))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                if (indeterminate) listOf(Color(0x6638B6FF), Color(0xFF38B6FF), Color(0xFF1466E8), Color(0x661466E8))
+                                else listOf(Color(0xFF38B6FF), Color(0xFF1466E8))
+                            )
+                        )
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -1437,12 +1492,18 @@ fun TaskDialog(state: AppState, task: TaskState) {
                     task.message.ifBlank { "正在处理…" },
                     color = colors.textSecondary,
                     fontSize = 12.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(10.dp))
-                Text("${task.percent}%", color = colors.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (indeterminate) "${elapsedSeconds}s" else "${task.percent}% · ${elapsedSeconds}s",
+                    color = colors.primary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
             }
             Spacer(Modifier.height(14.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

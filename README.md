@@ -58,6 +58,9 @@
 | `Esc` | 关闭当前弹窗；任务进行中按 Esc 取消（带确认）；筛选框内清空并退出筛选 |
 | `Ctrl + O` | 打开压缩包 |
 | `Ctrl + F` | 聚焦筛选框 |
+| `Ctrl + A` | 全选当前列表 |
+| `Ctrl / Shift + 点击` | 多选或连续选择 |
+| `输入文件名前缀` | 在列表中快速定位 |
 | `Enter` | 打开所选项目；在弹窗中确认当前操作（危险确认默认聚焦取消） |
 | `↑ / ↓ / Home / End` | 在文件列表中移动选择并自动滚动到可见位置 |
 | `Backspace` | 返回上一级 |
@@ -71,10 +74,11 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `361Zip-1.1.2.msi` | 安装包，自动创建快捷方式（按用户安装，无需管理员权限） |
-| Windows 10/11 x64 | `361Zip-1.1.2-windows-x64-portable.zip` | 免安装绿色版，解压后运行 `361Zip.exe` |
-| Linux x64 | `361Zip-1.1.2-linux-x64-portable.tar.gz` | 免安装版，解压后运行 `bin/361Zip` |
-| Linux x64 | `361Zip_1.1.2_amd64.deb` | Debian / Ubuntu 安装包（如 CI 已产出） |
+| Windows 10/11 x64 | `361Zip-1.1.3-windows-x64-setup.exe` | 现代中文安装器（Inno Setup），按用户安装，可选桌面图标与“打开方式” |
+| Windows 10/11 x64 | `361Zip-1.1.3.msi` | MSI 企业部署安装包，自动创建快捷方式（按用户安装，无需管理员权限） |
+| Windows 10/11 x64 | `361Zip-1.1.3-windows-x64-portable.zip` | 免安装绿色版，解压后运行 `361Zip.exe` |
+| Linux x64 | `361Zip-1.1.3-linux-x64-portable.tar.gz` | 免安装版，解压后运行 `bin/361Zip` |
+| Linux x64 | `361Zip_1.1.3_amd64.deb` | Debian / Ubuntu 安装包 |
 
 > 发行包均已内置 7-Zip 26.06 内核，开箱即用。
 
@@ -108,7 +112,8 @@
 # 1. 拉取 7-Zip 26.06 官方二进制并校验 SHA-256（写入 src/main/resources/engine/，已被 .gitignore 忽略）
 bash scripts/fetch-7zip.sh            # 同时准备 Linux(7zz) 与 Windows(7z.exe/7z.dll)；只取其一可传 linux 或 windows
 
-# 2. 运行单元测试（19 项：压缩/解压往返、加密、智能解压、安全删除、追加、符号链接与覆盖冲突防护等）
+# 2. 运行单元测试（25 项：压缩/解压往返、加密、智能解压、安全删除、追加、多选辅助、预检与路径归一化等）
+python3 scripts/check_versions.py
 gradle test
 
 # 3. 直接运行
@@ -117,18 +122,25 @@ gradle run
 gradle run --args="/path/to/archive.zip"
 
 # 4. 打包
-gradle packageMsi               # Windows：生成 MSI 安装包（需要 WiX Toolset 3）
 gradle createDistributable      # 当前平台：生成免安装 app 镜像（build/compose/binaries/main/app/361Zip）
+gradle packageMsi               # Windows：生成 MSI 安装包（需要 WiX Toolset 3）
 gradle packageDeb               # Linux：生成 .deb
+
+# Windows 现代安装器（需要 Inno Setup 6）：
+python scripts\make_installer_art.py installer\assets
+ISCC.exe installer\361Zip.iss
 ```
 
 Windows 示例：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\fetch-7zip.ps1
+python -m pip install pillow
 gradle test
-gradle packageMsi
 gradle createDistributable
+gradle packageMsi
+python scripts\make_installer_art.py installer\assets
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\361Zip.iss
 ```
 
 `build.gradle.kts` 会自动调用 `scripts/make_icon.py` 生成 `build/icons/{icon.png, icon-256.png, icon-1024.png, icon.ico}`
@@ -136,8 +148,11 @@ gradle createDistributable
 
 ### CI / 自动发布
 
-`.github/workflows/build.yml` 在每次推送与 PR 时运行单元测试，并自动构建 Windows MSI / 绿色版与 Linux
-免安装包；推送 `v*` 标签（如 `v1.1.2`）时自动创建 GitHub Release 并附上全部产物与 `SHA256SUMS.txt`。
+`.github/workflows/build.yml` 在每次推送与 PR 时分别在 Linux 和 Windows 运行单元测试，并自动构建
+Windows Inno Setup 安装器、MSI、绿色版与 Linux DEB/免安装包；推送 `v*` 标签（如 `v1.1.3`）时自动创建
+GitHub Release 并附上全部产物与 `SHA256SUMS.txt`。
+
+> Windows SmartScreen 对未签名安装包仍可能显示未知发布者提示；这需要代码签名证书才能消除，安装器视觉定制不能替代代码签名。
 
 ---
 

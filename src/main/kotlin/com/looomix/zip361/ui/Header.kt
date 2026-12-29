@@ -172,6 +172,7 @@ fun MenuRow(state: AppState) {
         ) {
             MenuRoot("文件", openMenu == "文件", { openMenu = if (openMenu == "文件") null else "文件" }, { openMenu = null }) {
                 MenuItem("打开压缩包…", Icons.Rounded.FolderOpen, "Ctrl+O", enabled = state.task == null) { state.openArchiveFileDialog() }
+                MenuItem("全选当前列表", Icons.Rounded.Add, "Ctrl+A", enabled = state.task == null) { state.selectAll() }
                 MenuItem("刷新", Icons.Rounded.Refresh, "F5", enabled = state.task == null) { state.refresh() }
                 MenuDivider()
                 MenuItem("退出 361Zip", Icons.Rounded.Close) { state.quit() }

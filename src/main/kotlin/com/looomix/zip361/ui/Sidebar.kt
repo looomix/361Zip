@@ -132,7 +132,8 @@ fun Sidebar(state: AppState) {
                             fullPath = pathStr,
                             selected = selected,
                             onOpen = { state.openRecent(pathStr) },
-                            onRemove = { state.removeRecent(pathStr) }
+                            onRemove = { state.removeRecent(pathStr) },
+                            onReveal = { state.revealRecent(pathStr) }
                         )
                     }
                     if (recent.size > 6) {
@@ -166,9 +167,16 @@ fun Sidebar(state: AppState) {
                     val label = if (root.toString().length >= 2 && root.toString()[1] == ':') {
                         "本地磁盘 (${root.toString().take(2)})"
                     } else if (root.toString() == "/") "根目录 (/)" else root.toString()
+                    val subtitle = runCatching {
+                        val file = root.toFile()
+                        val total = file.totalSpace
+                        val free = file.usableSpace
+                        if (total > 0) "可用 ${com.looomix.zip361.core.Formats.formatSize(free)} / ${com.looomix.zip361.core.Formats.formatSize(total)}" else null
+                    }.getOrNull()
                     val selected = (state.location as? Location.Fs)?.dir == root
                     SideItem(
                         label = label,
+                        subtitle = subtitle,
                         icon = Icons.Rounded.Storage,
                         gradient = Color(0xFF7F90FF) to Color(0xFF4B5FE8),
                         selected = selected,
@@ -252,7 +260,8 @@ private fun RecentItem(
     fullPath: String,
     selected: Boolean,
     onOpen: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onReveal: () -> Unit
 ) {
     val colors = LocalAppColors.current
     val interaction = remember { MutableInteractionSource() }
@@ -287,6 +296,16 @@ private fun RecentItem(
             }
         }
         if (hovered) {
+            AppTooltip("打开所在目录") {
+                CircleIconButton(
+                    icon = Icons.Rounded.FolderOpen,
+                    contentDescription = "打开所在目录",
+                    onClick = onReveal,
+                    size = 26.dp,
+                    iconSize = 13.dp,
+                    tint = colors.textMuted
+                )
+            }
             AppTooltip("从最近记录中移除") {
                 CircleIconButton(
                     icon = Icons.Rounded.Close,
@@ -298,7 +317,7 @@ private fun RecentItem(
                 )
             }
         } else {
-            Spacer(Modifier.width(26.dp))
+            Spacer(Modifier.width(52.dp))
         }
     }
 }

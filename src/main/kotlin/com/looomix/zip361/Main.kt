@@ -79,11 +79,33 @@ fun main(args: Array<String>) = application {
             if (args.isNotEmpty()) {
                 val paths = args.mapNotNull { runCatching { Paths.get(it) }.getOrNull() }
                 if (paths.isNotEmpty()) state.handleOpenFiles(paths)
+                else state.toast("启动参数中的路径无效", com.looomix.zip361.ui.ToastKind.WARNING)
+            }
+        }
+
+        LaunchedEffect(window, state) {
+            while (true) {
+                delay(1500)
+                runCatching {
+                    val maximized = (window.extendedState and Frame.MAXIMIZED_BOTH) != 0
+                    if (!maximized) {
+                        val b = window.bounds
+                        val s = state.settings
+                        if (b.width >= 1080 && b.height >= 690 &&
+                            (b.width != s.windowWidth || b.height != s.windowHeight ||
+                                b.x != s.windowX || b.y != s.windowY)
+                        ) {
+                            state.saveWindowBounds(b.width, b.height, b.x, b.y, false)
+                        }
+                    }
+                }
             }
         }
 
         DisposableEffect(window, state) {
             val dispatcher = KeyEventDispatcher { e ->
+                state.ctrlHeld = e.isControlDown || e.isMetaDown
+                state.shiftHeld = e.isShiftDown
                 if (e.id != KeyEvent.KEY_PRESSED) return@KeyEventDispatcher false
                 val ctrl = e.isControlDown || e.isMetaDown
                 val alt = e.isAltDown
@@ -130,6 +152,10 @@ fun main(args: Array<String>) = application {
                         }
                         ctrl && e.keyCode == KeyEvent.VK_F -> {
                             state.requestFilterFocus()
+                            true
+                        }
+                        ctrl && e.keyCode == KeyEvent.VK_A -> {
+                            state.selectAll()
                             true
                         }
                         e.keyCode == KeyEvent.VK_F5 -> {
@@ -182,7 +208,15 @@ fun main(args: Array<String>) = application {
                                 true
                             } else false
                         }
-                        else -> false
+                        else -> {
+                            val ch = e.keyChar
+                            if (!ctrl && !alt && ch != KeyEvent.CHAR_UNDEFINED && ch.isLetterOrDigit()) {
+                                state.typeAheadSelect(ch)
+                                true
+                            } else {
+                                false
+                            }
+                        }
                     }
                 }
             }

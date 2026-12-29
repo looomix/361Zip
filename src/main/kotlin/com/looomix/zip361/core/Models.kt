@@ -104,7 +104,11 @@ data class AppSettings(
     val windowHeight: Int = 820,
     val windowX: Int? = null,
     val windowY: Int? = null,
-    val windowMaximized: Boolean = false
+    val windowMaximized: Boolean = false,
+    val colSizeWidth: Int = 96,
+    val colPackedWidth: Int = 96,
+    val colTypeWidth: Int = 126,
+    val colDateWidth: Int = 142
 )
 
 sealed interface Location {
