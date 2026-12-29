@@ -1,19 +1,12 @@
---- iscc ---
-   Compressing: D:\a\_temp\innodiag\dummy.txt
-   Compressing Setup program executable
-   Updating version info (Setup.exe)
-   Updating manifest (Setup.exe)
-
-
-Successful compile (0.922 sec). Resulting Setup program filename is:
-D:\a\_temp\innodiag\InnoDiagSetup.exe
-installer=True
---- after install log ---
-installed key=1 ok=1 v=1
-after install class=[InnoDiag.Prog]
+SHA256=8e603e0590742cc8ca4fdf045f82bff33b90a70417a103e11221ce1c449298e8
+extCount=37
+install exit=0
+install defaults OK=37/37 bad=[]
+backup exists=True zip=[1|PreExisting.zip] zz=[0|] enabled=[1]
+capsCount=37 registeredApp=[Software\361Zip\Capabilities]
 unins=True
---- final log ---
-installed key=1 ok=1 v=1
-uninit key=1 ok=1 v=1
-restored
-after uninstall class=[Restored.Prog] key=False
+uninstall exit=0
+uninstall restore OK=37/37 bad=[]
+openwith leftover=[]
+Software361Zip=False Backup=False ProgID=False RegisteredAppLeft=[]
+RESULT=PASS
