@@ -23,20 +23,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - uses: actions/setup-python@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pillow
-      - run: bash scripts/fetch-7zip.sh linux
+
+      - name: Install Pillow (icon generation)
+        run: python -m pip install --upgrade pillow
+
+      - name: Fetch 7-Zip 26.06 kernel (Linux)
+        run: bash scripts/fetch-7zip.sh linux
+
       - name: Check version consistency
         run: python3 scripts/check_versions.py
+
       - name: Run tests
         run: gradle test --no-daemon
 
@@ -45,25 +57,36 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - uses: actions/setup-python@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pillow
-      - name: Fetch 7-Zip kernel
+
+      - name: Install Pillow (icon generation)
+        run: python -m pip install --upgrade pillow
+
+      - name: Fetch 7-Zip 26.06 kernel (Windows)
         shell: pwsh
         run: ./scripts/fetch-7zip.ps1
+
       - name: Run Windows tests
         id: windows_tests
         continue-on-error: true
         shell: pwsh
         run: gradle test --no-daemon
+
       - name: Publish Windows test failures
         if: always() && steps.windows_tests.outcome == 'failure'
         shell: pwsh
@@ -81,6 +104,7 @@ jobs:
             }
           }
           exit 1
+
       - name: Upload Windows test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -95,41 +119,62 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - uses: actions/setup-python@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pillow
-      - name: Fetch 7-Zip kernel
+
+      - name: Install Pillow (icon generation)
+        run: python -m pip install --upgrade pillow
+
+      - name: Fetch 7-Zip 26.06 kernel (Windows)
         shell: pwsh
         run: ./scripts/fetch-7zip.ps1
-      - name: Install WiX Toolset 3
+
+      - name: Ensure WiX Toolset 3 is available for MSI packaging
         shell: pwsh
         run: |
           if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
             choco install wixtoolset --version=3.14.1 -y --no-progress
             echo "C:\Program Files (x86)\WiX Toolset v3.14\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
-      - name: Install Inno Setup 6
+
+      - name: Install Inno Setup 6.7.4
         shell: pwsh
         run: |
-          choco install innosetup -y --no-progress
           $inno = "C:\Program Files (x86)\Inno Setup 6"
-          if (Test-Path $inno) { echo $inno | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
+          if (-not (Test-Path "$inno\ISCC.exe")) {
+            $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe"
+            $setup = "$env:RUNNER_TEMP\innosetup-6.7.4.exe"
+            Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing
+            Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait
+          }
+          if (-not (Test-Path "$inno\ISCC.exe")) { throw "ISCC.exe not found after Inno Setup install" }
+          echo $inno | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Write-Host ("ISCC version: " + (Get-Item "$inno\ISCC.exe").VersionInfo.FileVersion)
+
       - name: Build portable app image
         run: gradle createDistributable --no-daemon
+
       - name: Package portable zip
         shell: pwsh
         run: |
           $app = "build/compose/binaries/main/app/361Zip"
           if (-not (Test-Path $app)) { throw "Portable app directory not found: $app" }
           Compress-Archive -Path $app -DestinationPath "361Zip-$env:APP_VERSION-windows-x64-portable.zip" -Force
+
       - name: Build MSI installer
         shell: pwsh
         run: |
@@ -140,18 +185,42 @@ jobs:
             exit 1
           }
           Get-ChildItem build/compose/binaries/main/msi -Filter *.msi | Select-Object Name, Length
+
       - name: Generate modern installer artwork
         shell: pwsh
         run: python scripts/make_installer_art.py installer/assets
-      - name: Build Inno Setup installer
+
+      - name: Build modern Inno Setup installer
         shell: pwsh
         run: |
-          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          $iscc = if ($cmd) { $cmd.Source } else { "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
           if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
-          & $iscc "installer\361Zip.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed: $LASTEXITCODE" }
+          Write-Host "ISCC: $iscc"
+          $log = "inno-build.log"
+          & $iscc "installer\361Zip.iss" 2>&1 | Tee-Object -FilePath $log | ForEach-Object { Write-Host $_ }
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $lines = @(Get-Content $log -ErrorAction SilentlyContinue)
+            $errors = @($lines | Where-Object { $_ -match 'Error|error|Failed|failed|not found|Cannot' } | Select-Object -First 8)
+            if ($errors.Count -eq 0) { $errors = @($lines | Select-Object -Last 8) }
+            $msg = (($errors -join ' || ') -replace "`r?`n", ' ')
+            if ($msg.Length -gt 1500) { $msg = $msg.Substring(0, 1500) }
+            Write-Host "::error title=Inno Setup failed ($code)::$msg"
+            throw "Inno Setup compilation failed: $code"
+          }
           Get-ChildItem build/installer -Filter *.exe | Select-Object Name, Length
+
+      - name: Upload Windows build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-logs
+          path: |
+            inno-build.log
+            msi-build.log
+          if-no-files-found: ignore
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -168,30 +237,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - uses: actions/setup-python@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
       - name: Install Pillow and packaging tools
         run: |
           python -m pip install --upgrade pillow
           sudo apt-get update
           sudo apt-get install -y fakeroot dpkg-dev
-      - run: bash scripts/fetch-7zip.sh linux
+
+      - name: Fetch 7-Zip 26.06 kernel (Linux)
+        run: bash scripts/fetch-7zip.sh linux
+
       - name: Build portable app image
         run: gradle createDistributable --no-daemon
+
       - name: Build DEB package
         run: gradle packageDeb --no-daemon --stacktrace
+
       - name: Package portable tarball
         run: |
           tar -czf "361Zip-${APP_VERSION}-linux-x64-portable.tar.gz" -C build/compose/binaries/main/app 361Zip
           ls -la 361Zip-*
+
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -209,14 +291,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
         with:
           name: 361Zip-windows-x64
           path: dist
-      - uses: actions/download-artifact@v4
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
         with:
           name: 361Zip-linux-x64
           path: dist
+
       - name: Generate SHA-256 checksums
         run: |
           cd dist
@@ -228,6 +314,7 @@ jobs:
           done
           sort -k2 -o SHA256SUMS.txt SHA256SUMS.txt
           cat SHA256SUMS.txt
+
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
