@@ -146,7 +146,7 @@ begin
     // Keep the user's original default across upgrades so uninstall can restore it.
     if not RegQueryStringValue(HKCU, BackupKey, Ext, SavedDefault) then
     begin
-      if RegQueryStringValue(HKCU, ExtKey, '', SavedDefault) then
+      if RegQueryStringValue(HKCU, ExtKey, '', SavedDefault) and (SavedDefault <> '361Zip.Archive') then
         RegWriteStringValue(HKCU, BackupKey, Ext, '1|' + SavedDefault)
       else
         RegWriteStringValue(HKCU, BackupKey, Ext, '0|');
