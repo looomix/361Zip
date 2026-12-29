@@ -1,0 +1,48 @@
+SHA256=e0f2886bfc1c6bb8a806fecf896f99bd1a8d6577001a24126aa7285d0e8a0c0f
+--- pre setup
+pre zip=[]
+pre 7z=[]
+pre rar=[]
+pre tar=[]
+pre gz=[]
+pre tgz=[]
+pre bz2=[]
+pre tbz2=[]
+pre xz=[]
+pre txz=[]
+pre zst=[]
+pre lz4=[]
+pre lz=[]
+pre iso=[]
+pre cab=[]
+pre wim=[]
+pre swm=[]
+pre arj=[]
+pre lzh=[]
+pre lha=[]
+pre ace=[]
+pre jar=[]
+pre war=[]
+pre apk=[]
+pre ipa=[]
+pre xar=[]
+pre cpio=[]
+pre rpm=[]
+pre deb=[]
+pre dmg=[]
+pre sqlite=[]
+pre 001=[]
+pre pea=[]
+pre alz=[]
+pre egg=[]
+pre z=[]
+pre zz=[]
+after set .zz=[361Zip.Archive]
+install exit=0
+Install defaults OK 37/37
+Capabilities=True RegisteredApp=Software\361Zip\Capabilities
+backup key missing
+uninstaller=[C:\Users\runneradmin\AppData\Local\Programs\361Zip\unins000.exe]
+uninstall exit=0
+FAIL uninstall restore: zip=361Zip.Archive expected=PreExisting.zip; zip openwith leftover; 7z=361Zip.Archive expected=PreExisting.7z; 7z openwith leftover; rar=361Zip.Archive expected=PreExisting.rar; rar openwith leftover; tar=361Zip.Archive expected=PreExisting.tar; tar openwith leftover; gz=361Zip.Archive expected=PreExisting.gz; gz openwith leftover; tgz=361Zip.Archive expected=PreExisting.tgz; tgz openwith leftover; bz2=361Zip.Archive expected=PreExisting.bz2; bz2 openwith leftover; tbz2=361Zip.Archive expected=PreExisting.tbz2; tbz2 openwith leftover; xz=361Zip.Archive expected=PreExisting.xz; xz openwith leftover; txz=361Zip.Archive expected=PreExisting.txz; txz openwith leftover; zst=361Zip.Archive expected=PreExisting.zst; zst openwith leftover; lz4=361Zip.Archive expected=PreExisting.lz4; lz4 openwith leftover; lz=361Zip.Archive expected=PreExisting.lz; lz openwith leftover; iso=361Zip.Archive expected=PreExisting.iso; iso openwith leftover; cab=361Zip.Archive expected=PreExisting.cab; cab openwith leftover; wim=361Zip.Archive expected=PreExisting.wim; wim openwith leftover; swm=361Zip.Archive expected=PreExisting.swm; swm openwith leftover; arj=361Zip.Archive expected=PreExisting.arj; arj openwith leftover; lzh=361Zip.Archive expected=PreExisting.lzh; lzh openwith leftover; lha=361Zip.Archive expected=PreExisting.lha; lha openwith leftover; ace=361Zip.Archive expected=PreExisting.ace; ace openwith leftover; jar=361Zip.Archive expected=PreExisting.jar; jar openwith leftover; war=361Zip.Archive expected=PreExisting.war; war openwith leftover; apk=361Zip.Archive expected=PreExisting.apk; apk openwith leftover; ipa=361Zip.Archive expected=PreExisting.ipa; ipa openwith leftover; xar=361Zip.Archive expected=PreExisting.xar; xar openwith leftover; cpio=361Zip.Archive expected=PreExisting.cpio; cpio openwith leftover; rpm=361Zip.Archive expected=PreExisting.rpm; rpm openwith leftover; deb=361Zip.Archive expected=PreExisting.deb; deb openwith leftover; dmg=361Zip.Archive expected=PreExisting.dmg; dmg openwith leftover; sqlite=361Zip.Archive expected=PreExisting.sqlite; sqlite openwith leftover; 001=361Zip.Archive expected=PreExisting.001; 001 openwith leftover; pea=361Zip.Archive expected=PreExisting.pea; pea openwith leftover; alz=361Zip.Archive expected=PreExisting.alz; alz openwith leftover; egg=361Zip.Archive expected=PreExisting.egg; egg openwith leftover; z=361Zip.Archive expected=PreExisting.z; z openwith leftover; zz=361Zip.Archive expected=; zz openwith leftover
+Software361Zip=False ProgID=False RegisteredAppLeft=
