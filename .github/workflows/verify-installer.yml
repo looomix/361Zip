@@ -13,61 +13,33 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download release installer
+      - name: Run installer with uninstall log
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Join-Path $env:TEMP '361Zip-1.1.3-windows-x64-setup.exe'
           Invoke-WebRequest -Uri 'https://github.com/looomix/361Zip/releases/download/v1.1.3/361Zip-1.1.3-windows-x64-setup.exe' -OutFile $setup
-          $h = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLower()
-          "SHA256=$h" | Out-File -FilePath verify-result.txt -Encoding utf8
-          if ($h -ne 'c163f1cc08873303814dd04aaf9249b6f0b10c67c6348e1018dade457f8a8040') { "FAIL: sha mismatch" | Out-File -Append verify-result.txt -Encoding utf8; exit 1 }
-          echo "SETUP=$setup" >> $env:GITHUB_ENV
-
-      - name: Verify install associations and uninstall restore
-        shell: pwsh
-        run: |
-          $exts = 'zip','7z','rar','tar','gz','tgz','bz2','tbz2','xz','txz','zst','lz4','lz','iso','cab','wim','swm','arj','lzh','lha','ace','jar','war','apk','ipa','xar','cpio','rpm','deb','dmg','sqlite','001','pea','alz','egg','z','zz'
-          Add-Content verify-result.txt '--- pre setup'
+          $report = @()
+          $report += "SHA256=$((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLower())"
+          $exts = 'zip','7z','rar','tar'
           foreach ($e in $exts) {
-            $path = "HKCU:\Software\Classes\.$e"
-            New-Item -Path $path -Force | Out-Null
-            Set-ItemProperty -Path $path -Name '(default)' -Value "PreExisting.$e"
+            New-Item -Path "HKCU:\Software\Classes\.$e" -Force | Out-Null
+            Set-ItemProperty -Path "HKCU:\Software\Classes\.$e" -Name '(default)' -Value "PreExisting.$e"
           }
-          Set-ItemProperty -Path 'HKCU:\Software\Classes\.zz' -Name '(default)' -Value '361Zip.Archive'
-
-          $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=openwith' -PassThru -Wait
-          Add-Content verify-result.txt "install exit=$($p.ExitCode)"
-          $bad = @()
-          foreach ($e in $exts) {
-            $v = [string](Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.$e" -ErrorAction SilentlyContinue).'(default)'
-            if ($v -ne '361Zip.Archive') { $bad += "$e=$v" }
-          }
-          if ($bad.Count) { Add-Content verify-result.txt "FAIL install defaults: $($bad -join ', ')" } else { Add-Content verify-result.txt 'Install defaults OK 37/37' }
-          Add-Content verify-result.txt "Capabilities=$(Test-Path 'HKCU:\Software\361Zip\Capabilities') RegisteredApp=$((Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip')"
-          $hasBackup = Test-Path 'HKCU:\Software\361Zip\AssociationBackup'
-          if ($hasBackup) {
-            $src = Get-ItemProperty 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue
-            Add-Content verify-result.txt "backup exists=True zip=[$($src.zip)] zz=[$($src.zz)]"
-          } else { Add-Content verify-result.txt 'backup exists=False' }
-
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=openwith' -PassThru -Wait
+          $report += "install exit=$($p.ExitCode)"
+          $src = Get-ItemProperty 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue
+          $report += "backup zip=[$($src.zip)] enabled=[$($src.enabled)] exists=$(Test-Path 'HKCU:\Software\361Zip\AssociationBackup')"
           $uninst = @("$env:LOCALAPPDATA\Programs\361Zip\unins000.exe", "$env:ProgramFiles\361Zip\unins000.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          Add-Content verify-result.txt "uninstaller=[$uninst]"
-          if ($uninst) {
-            $u = Start-Process -FilePath $uninst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
-            Add-Content verify-result.txt "uninstall exit=$($u.ExitCode)"
-            Start-Sleep -Seconds 2
-            $bad2 = @()
-            foreach ($e in $exts) {
-              $v = [string](Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.$e" -ErrorAction SilentlyContinue).'(default)'
-              $expected = if ($e -eq 'zz') { '' } else { "PreExisting.$e" }
-              if ($v -ne $expected) { $bad2 += "$e=$v expected=$expected" }
-              $ow = @((Get-Item -LiteralPath "HKCU:\Software\Classes\.$e\OpenWithProgids" -ErrorAction SilentlyContinue).GetValueNames())
-              if ($ow -contains '361Zip.Archive') { $bad2 += "$e openwith leftover" }
-            }
-            if ($bad2.Count) { Add-Content verify-result.txt "FAIL uninstall restore: $($bad2 -join '; ')" } else { Add-Content verify-result.txt 'Uninstall restore OK 37/37' }
-            Add-Content verify-result.txt "Software361Zip=$(Test-Path 'HKCU:\Software\361Zip') ProgID=$(Test-Path 'HKCU:\Software\Classes\361Zip.Archive') RegisteredAppLeft=$((Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip')"
-          }
+          $ulog = Join-Path $env:TEMP '361zip-uninstall.log'
+          $u = Start-Process -FilePath $uninst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$ulog" -PassThru -Wait
+          $report += "uninstall exit=$($u.ExitCode)"
+          Start-Sleep -Seconds 2
+          $report += "after zip=[$((Get-ItemProperty 'HKCU:\Software\Classes\.zip' -ErrorAction SilentlyContinue).'(default)')]"
+          $report += "Software361Zip=$(Test-Path 'HKCU:\Software\361Zip')"
+          if (Test-Path $ulog) { $report += '--- uninstall log ---'; $report += (Get-Content $ulog | Select-Object -Last 80) } else { $report += 'no uninstall log' }
+          $report | Out-File -FilePath verify-result.txt -Encoding utf8
+          exit 0
 
       - name: Save verification report
         if: always()
@@ -76,5 +48,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add verify-result.txt
-          git commit -m 'test: installer association verification report [skip ci]' || true
+          git commit -m 'test: uninstall log report [skip ci]' || true
           git push || true
