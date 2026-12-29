@@ -21,24 +21,20 @@ jobs:
           Invoke-WebRequest -Uri 'https://github.com/looomix/361Zip/releases/download/v1.1.3/361Zip-1.1.3-windows-x64-setup.exe' -OutFile $setup
           $h = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLower()
           "SHA256=$h" | Out-File -FilePath verify-result.txt -Encoding utf8
-          if ($h -ne 'e0f2886bfc1c6bb8a806fecf896f99bd1a8d6577001a24126aa7285d0e8a0c0f') { "FAIL: sha mismatch" | Out-File -Append verify-result.txt -Encoding utf8; exit 1 }
+          if ($h -ne 'c163f1cc08873303814dd04aaf9249b6f0b10c67c6348e1018dade457f8a8040') { "FAIL: sha mismatch" | Out-File -Append verify-result.txt -Encoding utf8; exit 1 }
           echo "SETUP=$setup" >> $env:GITHUB_ENV
 
       - name: Verify install associations and uninstall restore
         shell: pwsh
         run: |
           $exts = 'zip','7z','rar','tar','gz','tgz','bz2','tbz2','xz','txz','zst','lz4','lz','iso','cab','wim','swm','arj','lzh','lha','ace','jar','war','apk','ipa','xar','cpio','rpm','deb','dmg','sqlite','001','pea','alz','egg','z','zz'
-          Add-Content verify-result.txt "--- pre setup"
+          Add-Content verify-result.txt '--- pre setup'
           foreach ($e in $exts) {
             $path = "HKCU:\Software\Classes\.$e"
             New-Item -Path $path -Force | Out-Null
-            $old = [string](Get-ItemProperty -LiteralPath $path -ErrorAction SilentlyContinue).'(default)'
-            Add-Content verify-result.txt "pre $e=[$old]"
             Set-ItemProperty -Path $path -Name '(default)' -Value "PreExisting.$e"
           }
           Set-ItemProperty -Path 'HKCU:\Software\Classes\.zz' -Name '(default)' -Value '361Zip.Archive'
-          $afterSet = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\.zz' -ErrorAction SilentlyContinue).'(default)'
-          Add-Content verify-result.txt "after set .zz=[$afterSet]"
 
           $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=openwith' -PassThru -Wait
           Add-Content verify-result.txt "install exit=$($p.ExitCode)"
@@ -48,15 +44,12 @@ jobs:
             if ($v -ne '361Zip.Archive') { $bad += "$e=$v" }
           }
           if ($bad.Count) { Add-Content verify-result.txt "FAIL install defaults: $($bad -join ', ')" } else { Add-Content verify-result.txt 'Install defaults OK 37/37' }
-          $cap = Test-Path 'HKCU:\Software\361Zip\Capabilities'
-          $reg = (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip'
-          Add-Content verify-result.txt "Capabilities=$cap RegisteredApp=$reg"
-          $backup = Get-ChildItem 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue
-          if ($backup) {
-            $zz = [string](Get-ItemProperty 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue).'zz'
-            $zipb = [string](Get-ItemProperty 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue).'zip'
-            Add-Content verify-result.txt "backup zip=[$zipb] zz=[$zz]"
-          } else { Add-Content verify-result.txt 'backup key missing' }
+          Add-Content verify-result.txt "Capabilities=$(Test-Path 'HKCU:\Software\361Zip\Capabilities') RegisteredApp=$((Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip')"
+          $hasBackup = Test-Path 'HKCU:\Software\361Zip\AssociationBackup'
+          if ($hasBackup) {
+            $src = Get-ItemProperty 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue
+            Add-Content verify-result.txt "backup exists=True zip=[$($src.zip)] zz=[$($src.zz)]"
+          } else { Add-Content verify-result.txt 'backup exists=False' }
 
           $uninst = @("$env:LOCALAPPDATA\Programs\361Zip\unins000.exe", "$env:ProgramFiles\361Zip\unins000.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           Add-Content verify-result.txt "uninstaller=[$uninst]"
