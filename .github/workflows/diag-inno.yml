@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/diag-inno.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write
