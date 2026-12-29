@@ -144,27 +144,27 @@ begin
     UserChoiceKey := 'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.' + Ext + '\UserChoice';
 
     // Keep the user's original default across upgrades so uninstall can restore it.
-    if not RegQueryStringValue(HKCU, BackupKey, Ext, SavedDefault) then
+    if not RegQueryStringValue(HKCU64, BackupKey, Ext, SavedDefault) then
     begin
-      if RegQueryStringValue(HKCU, ExtKey, '', SavedDefault) and (SavedDefault <> '361Zip.Archive') then
-        RegWriteStringValue(HKCU, BackupKey, Ext, '1|' + SavedDefault)
+      if RegQueryStringValue(HKCU64, ExtKey, '', SavedDefault) and (SavedDefault <> '361Zip.Archive') then
+        RegWriteStringValue(HKCU64, BackupKey, Ext, '1|' + SavedDefault)
       else
-        RegWriteStringValue(HKCU, BackupKey, Ext, '0|');
+        RegWriteStringValue(HKCU64, BackupKey, Ext, '0|');
     end;
 
-    RegWriteStringValue(HKCU, ExtKey, '', '361Zip.Archive');
-    RegWriteStringValue(HKCU, ExtKey + '\OpenWithProgids', '361Zip.Archive', '');
-    RegWriteStringValue(HKCU, CapsKey, '.' + Ext, '361Zip.Archive');
+    RegWriteStringValue(HKCU64, ExtKey, '', '361Zip.Archive');
+    RegWriteStringValue(HKCU64, ExtKey + '\OpenWithProgids', '361Zip.Archive', '');
+    RegWriteStringValue(HKCU64, CapsKey, '.' + Ext, '361Zip.Archive');
 
     // Best effort: clear an old per-extension UserChoice so the class default applies.
     // Protected keys may reject deletion; the class default still works on fresh profiles.
-    if not RegDeleteKeyIncludingSubkeys(HKCU, UserChoiceKey) then
+    if not RegDeleteKeyIncludingSubkeys(HKCU64, UserChoiceKey) then
     begin
-      RegDeleteValue(HKCU, UserChoiceKey, 'ProgId');
-      RegDeleteValue(HKCU, UserChoiceKey, 'Hash');
+      RegDeleteValue(HKCU64, UserChoiceKey, 'ProgId');
+      RegDeleteValue(HKCU64, UserChoiceKey, 'Hash');
     end;
   end;
-  RegWriteStringValue(HKCU, BackupKey, 'enabled', '1');
+  RegWriteStringValue(HKCU64, BackupKey, 'enabled', '1');
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
 end;
 
@@ -175,29 +175,29 @@ var
 begin
   BackupKey := 'Software\361Zip\AssociationBackup';
   CapsKey := 'Software\361Zip\Capabilities\FileAssociations';
-  if not RegQueryStringValue(HKCU, BackupKey, 'enabled', Enabled) then Exit;
+  if not RegQueryStringValue(HKCU64, BackupKey, 'enabled', Enabled) then Exit;
 
   for I := 0 to ArchiveExtCount - 1 do
   begin
     Ext := ArchiveExts[I];
     ExtKey := 'Software\Classes\.' + Ext;
-    if RegQueryStringValue(HKCU, BackupKey, Ext, SavedDefault) then
+    if RegQueryStringValue(HKCU64, BackupKey, Ext, SavedDefault) then
     begin
       // Only restore if the user has not picked another default after installation.
-      if RegQueryStringValue(HKCU, ExtKey, '', CurrentDefault) and (CurrentDefault = '361Zip.Archive') then
+      if RegQueryStringValue(HKCU64, ExtKey, '', CurrentDefault) and (CurrentDefault = '361Zip.Archive') then
       begin
         if Copy(SavedDefault, 1, 2) = '1|' then
-          RegWriteStringValue(HKCU, ExtKey, '', Copy(SavedDefault, 3, Length(SavedDefault) - 2))
-        else if not RegDeleteValue(HKCU, ExtKey, '') then
-          RegWriteStringValue(HKCU, ExtKey, '', '');
+          RegWriteStringValue(HKCU64, ExtKey, '', Copy(SavedDefault, 3, Length(SavedDefault) - 2))
+        else if not RegDeleteValue(HKCU64, ExtKey, '') then
+          RegWriteStringValue(HKCU64, ExtKey, '', '');
       end;
-      RegDeleteValue(HKCU, BackupKey, Ext);
+      RegDeleteValue(HKCU64, BackupKey, Ext);
     end;
-    RegDeleteValue(HKCU, ExtKey + '\OpenWithProgids', '361Zip.Archive');
-    RegDeleteValue(HKCU, CapsKey, '.' + Ext);
+    RegDeleteValue(HKCU64, ExtKey + '\OpenWithProgids', '361Zip.Archive');
+    RegDeleteValue(HKCU64, CapsKey, '.' + Ext);
   end;
-  RegDeleteValue(HKCU, BackupKey, 'enabled');
-  RegDeleteKeyIncludingSubkeys(HKCU, BackupKey);
+  RegDeleteValue(HKCU64, BackupKey, 'enabled');
+  RegDeleteKeyIncludingSubkeys(HKCU64, BackupKey);
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
 end;
 
