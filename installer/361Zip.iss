@@ -88,7 +88,7 @@ var
 procedure SHChangeNotify(wEventId: Integer; uFlags: Integer; dwItem1: Integer; dwItem2: Integer);
   external 'SHChangeNotify@shell32.dll stdcall';
 
-function InitializeSetup(): Boolean;
+procedure InitArchiveExts();
 begin
   ArchiveExts[0] := 'zip';
   ArchiveExts[1] := '7z';
@@ -127,6 +127,11 @@ begin
   ArchiveExts[34] := 'egg';
   ArchiveExts[35] := 'z';
   ArchiveExts[36] := 'zz';
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  InitArchiveExts();
   Result := True;
 end;
 
@@ -173,6 +178,7 @@ var
   I: Integer;
   Ext, ExtKey, BackupKey, CapsKey, SavedDefault, CurrentDefault, Enabled: String;
 begin
+  InitArchiveExts();
   BackupKey := 'Software\361Zip\AssociationBackup';
   CapsKey := 'Software\361Zip\Capabilities\FileAssociations';
   if not RegQueryStringValue(HKCU64, BackupKey, 'enabled', Enabled) then Exit;
@@ -212,4 +218,3 @@ begin
   RestoreArchiveAssociations();
   Result := True;
 end;
-
