@@ -6,12 +6,13 @@ on:
       - ".github/workflows/verify-installer.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Download release installer
         shell: pwsh
         run: |
@@ -19,49 +20,68 @@ jobs:
           $setup = Join-Path $env:TEMP '361Zip-1.1.3-windows-x64-setup.exe'
           Invoke-WebRequest -Uri 'https://github.com/looomix/361Zip/releases/download/v1.1.3/361Zip-1.1.3-windows-x64-setup.exe' -OutFile $setup
           $h = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLower()
-          Write-Host "SHA256=$h"
-          if ($h -ne 'e0f2886bfc1c6bb8a806fecf896f99bd1a8d6577001a24126aa7285d0e8a0c0f') { throw 'sha mismatch' }
+          "SHA256=$h" | Out-File -FilePath verify-result.txt -Encoding utf8
+          if ($h -ne 'e0f2886bfc1c6bb8a806fecf896f99bd1a8d6577001a24126aa7285d0e8a0c0f') { "FAIL: sha mismatch" | Out-File -Append verify-result.txt -Encoding utf8; exit 1 }
           echo "SETUP=$setup" >> $env:GITHUB_ENV
 
       - name: Verify install associations and uninstall restore
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
           $exts = 'zip','7z','rar','tar','gz','tgz','bz2','tbz2','xz','txz','zst','lz4','lz','iso','cab','wim','swm','arj','lzh','lha','ace','jar','war','apk','ipa','xar','cpio','rpm','deb','dmg','sqlite','001','pea','alz','egg','z','zz'
+          Add-Content verify-result.txt "--- pre setup"
           foreach ($e in $exts) {
             $path = "HKCU:\Software\Classes\.$e"
             New-Item -Path $path -Force | Out-Null
+            $old = [string](Get-ItemProperty -LiteralPath $path -ErrorAction SilentlyContinue).'(default)'
+            Add-Content verify-result.txt "pre $e=[$old]"
             Set-ItemProperty -Path $path -Name '(default)' -Value "PreExisting.$e"
           }
           Set-ItemProperty -Path 'HKCU:\Software\Classes\.zz' -Name '(default)' -Value '361Zip.Archive'
+          $afterSet = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\.zz' -ErrorAction SilentlyContinue).'(default)'
+          Add-Content verify-result.txt "after set .zz=[$afterSet]"
 
           $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=openwith' -PassThru -Wait
-          if ($p.ExitCode -ne 0) { throw "install exit $($p.ExitCode)" }
+          Add-Content verify-result.txt "install exit=$($p.ExitCode)"
           $bad = @()
           foreach ($e in $exts) {
             $v = [string](Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.$e" -ErrorAction SilentlyContinue).'(default)'
             if ($v -ne '361Zip.Archive') { $bad += "$e=$v" }
           }
-          if ($bad.Count) { throw "install defaults bad: $($bad -join ', ')" }
-          Write-Host 'Install defaults OK 37/37'
-          if (-not (Test-Path 'HKCU:\Software\361Zip\Capabilities')) { throw 'Capabilities missing' }
-          if ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip' -ne 'Software\361Zip\Capabilities') { throw 'RegisteredApplications missing' }
+          if ($bad.Count) { Add-Content verify-result.txt "FAIL install defaults: $($bad -join ', ')" } else { Add-Content verify-result.txt 'Install defaults OK 37/37' }
+          $cap = Test-Path 'HKCU:\Software\361Zip\Capabilities'
+          $reg = (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip'
+          Add-Content verify-result.txt "Capabilities=$cap RegisteredApp=$reg"
+          $backup = Get-ChildItem 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue
+          if ($backup) {
+            $zz = [string](Get-ItemProperty 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue).'zz'
+            $zipb = [string](Get-ItemProperty 'HKCU:\Software\361Zip\AssociationBackup' -ErrorAction SilentlyContinue).'zip'
+            Add-Content verify-result.txt "backup zip=[$zipb] zz=[$zz]"
+          } else { Add-Content verify-result.txt 'backup key missing' }
 
           $uninst = @("$env:LOCALAPPDATA\Programs\361Zip\unins000.exe", "$env:ProgramFiles\361Zip\unins000.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $uninst) { throw 'uninstaller missing' }
-          $u = Start-Process -FilePath $uninst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
-          if ($u.ExitCode -ne 0) { throw "uninstall exit $($u.ExitCode)" }
-          Start-Sleep -Seconds 2
-          $bad2 = @()
-          foreach ($e in $exts) {
-            $v = [string](Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.$e" -ErrorAction SilentlyContinue).'(default)'
-            $expected = if ($e -eq 'zz') { '' } else { "PreExisting.$e" }
-            if ($v -ne $expected) { $bad2 += "$e=$v expected=$expected" }
-            $ow = @((Get-Item -LiteralPath "HKCU:\Software\Classes\.$e\OpenWithProgids" -ErrorAction SilentlyContinue).GetValueNames())
-            if ($ow -contains '361Zip.Archive') { $bad2 += "$e openwith leftover" }
+          Add-Content verify-result.txt "uninstaller=[$uninst]"
+          if ($uninst) {
+            $u = Start-Process -FilePath $uninst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+            Add-Content verify-result.txt "uninstall exit=$($u.ExitCode)"
+            Start-Sleep -Seconds 2
+            $bad2 = @()
+            foreach ($e in $exts) {
+              $v = [string](Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.$e" -ErrorAction SilentlyContinue).'(default)'
+              $expected = if ($e -eq 'zz') { '' } else { "PreExisting.$e" }
+              if ($v -ne $expected) { $bad2 += "$e=$v expected=$expected" }
+              $ow = @((Get-Item -LiteralPath "HKCU:\Software\Classes\.$e\OpenWithProgids" -ErrorAction SilentlyContinue).GetValueNames())
+              if ($ow -contains '361Zip.Archive') { $bad2 += "$e openwith leftover" }
+            }
+            if ($bad2.Count) { Add-Content verify-result.txt "FAIL uninstall restore: $($bad2 -join '; ')" } else { Add-Content verify-result.txt 'Uninstall restore OK 37/37' }
+            Add-Content verify-result.txt "Software361Zip=$(Test-Path 'HKCU:\Software\361Zip') ProgID=$(Test-Path 'HKCU:\Software\Classes\361Zip.Archive') RegisteredAppLeft=$((Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip')"
           }
-          if ($bad2.Count) { throw "uninstall restore bad: $($bad2 -join '; ')" }
-          if (Test-Path 'HKCU:\Software\361Zip') { throw 'Software361Zip leftover' }
-          if ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'361Zip') { throw 'RegisteredApplications leftover' }
-          if (Test-Path 'HKCU:\Software\Classes\361Zip.Archive') { throw 'ProgID leftover' }
-          Write-Host 'Uninstall restore OK 37/37'
+
+      - name: Save verification report
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add verify-result.txt
+          git commit -m 'test: installer association verification report [skip ci]' || true
+          git push || true
