@@ -16,18 +16,20 @@ jobs:
           fetch-depth: 0
       - name: Download and extract v1.1.3 source
         run: |
-          curl -L --fail --retry 3 -o /tmp/src.tar.gz 'https://aka.doubaocdn.com/s/0l2LmuH5St'
-          echo 'bc91b2798aa1f9ea2a5f5c592375c18c1b11355d4f949a7a7bf473d8029541ce  /tmp/src.tar.gz' | sha256sum -c -
+          curl -L --fail --retry 3 -o /tmp/src.tar.gz 'https://aka.doubaocdn.com/s/o9UniENiir'
+          echo '889e102e34f830d447dc1c232857ec6b27f00414da7a48fa38b3da8bab7d9c94  /tmp/src.tar.gz' | sha256sum -c -
           tar -xzf /tmp/src.tar.gz --strip-components=1
           rm -f /tmp/src.tar.gz
       - name: Commit imported source
         run: |
+          set -e
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           if git diff --cached --quiet; then
             echo 'No source changes to commit.'
           else
+            git status --short
             git commit -m 'feat: sync v1.1.3 stability and installer updates'
             git push origin HEAD:main
           fi
