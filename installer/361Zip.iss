@@ -73,6 +73,9 @@ Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName:
 Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "开源免费无广告的压缩解压软件"; Tasks: openwith
 Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExeName},0"; Tasks: openwith
 
+[Run]
+Filename: "{app}\{#AppExeName}"; Description: "立即启动 361Zip"; Flags: nowait postinstall skipifsilent
+
 [Code]
 const
   SHCNE_ASSOCCHANGED = $08000000;
@@ -185,8 +188,8 @@ begin
       begin
         if Copy(SavedDefault, 1, 2) = '1|' then
           RegWriteStringValue(HKCU, ExtKey, '', Copy(SavedDefault, 3, Length(SavedDefault) - 2))
-        else
-          RegDeleteValue(HKCU, ExtKey, '');
+        else if not RegDeleteValue(HKCU, ExtKey, '') then
+          RegWriteStringValue(HKCU, ExtKey, '', '');
       end;
       RegDeleteValue(HKCU, BackupKey, Ext);
     end;
@@ -204,11 +207,9 @@ begin
     ApplyArchiveAssociations();
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+function InitializeUninstall(): Boolean;
 begin
-  if CurUninstallStep = usUninstall then
-    RestoreArchiveAssociations();
+  RestoreArchiveAssociations();
+  Result := True;
 end;
 
-[Run]
-Filename: "{app}\{#AppExeName}"; Description: "立即启动 361Zip"; Flags: nowait postinstall skipifsilent
