@@ -30,7 +30,6 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-WizardResizable=no
 WizardImageFile=assets\wizard-large.bmp
 WizardSmallImageFile=assets\wizard-small.bmp
 SetupIconFile=..\build\icons\icon.ico
@@ -46,7 +45,7 @@ OutputDir=..\build\installer
 OutputBaseFilename=361Zip-{#AppVersion}-windows-x64-setup
 
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
