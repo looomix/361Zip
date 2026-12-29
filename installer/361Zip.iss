@@ -50,7 +50,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项："
-Name: "openwith"; Description: "把 361Zip 加入常见压缩格式的“打开方式”列表"; GroupDescription: "附加选项："
+Name: "openwith"; Description: "将 361Zip 设为所有支持压缩格式的默认打开方式（推荐）"; GroupDescription: "附加选项："
 
 [Files]
 Source: "..\build\compose\binaries\main\app\361Zip\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -61,17 +61,154 @@ Name: "{group}\卸载 361Zip"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\361Zip"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Registry]
-; Per-user ProgID. Windows still owns default-app choice; this only registers the app.
-Root: HKA; Subkey: "Software\Classes\361Zip.Archive"; ValueType: string; ValueName: ""; ValueData: "361Zip Archive"; Flags: uninsdeletekey
+; Per-user ProgID and Windows "Default apps" capability registration.
+Root: HKA; Subkey: "Software\Classes\361Zip.Archive"; ValueType: string; ValueName: ""; ValueData: "361Zip 压缩包"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\361Zip.Archive\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
 Root: HKA; Subkey: "Software\Classes\361Zip.Archive\shell\open"; ValueType: string; ValueName: ""; ValueData: "使用 361Zip 打开"
 Root: HKA; Subkey: "Software\Classes\361Zip.Archive\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
 
-Root: HKA; Subkey: "Software\Classes\.zip\OpenWithList\361Zip.exe"; ValueType: string; ValueName: ""; ValueData: ""; Flags: uninsdeletekey; Tasks: openwith
-Root: HKA; Subkey: "Software\Classes\.7z\OpenWithList\361Zip.exe"; ValueType: string; ValueName: ""; ValueData: ""; Flags: uninsdeletekey; Tasks: openwith
-Root: HKA; Subkey: "Software\Classes\.rar\OpenWithList\361Zip.exe"; ValueType: string; ValueName: ""; ValueData: ""; Flags: uninsdeletekey; Tasks: openwith
-Root: HKA; Subkey: "Software\Classes\.tar\OpenWithList\361Zip.exe"; ValueType: string; ValueName: ""; ValueData: ""; Flags: uninsdeletekey; Tasks: openwith
-Root: HKA; Subkey: "Software\Classes\.gz\OpenWithList\361Zip.exe"; ValueType: string; ValueName: ""; ValueData: ""; Flags: uninsdeletekey; Tasks: openwith
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "361Zip"; ValueData: "Software\361Zip\Capabilities"; Flags: uninsdeletevalue; Tasks: openwith
+Root: HKA; Subkey: "Software\361Zip"; ValueType: string; ValueName: "AssociationInstalled"; ValueData: "1"; Flags: uninsdeletekey; Tasks: openwith
+Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "361Zip"; Tasks: openwith
+Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "开源免费无广告的压缩解压软件"; Tasks: openwith
+Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExeName},0"; Tasks: openwith
+
+[Code]
+const
+  SHCNE_ASSOCCHANGED = $08000000;
+  SHCNF_IDLIST = $0000;
+  ArchiveExtCount = 37;
+
+var
+  ArchiveExts: array[0..ArchiveExtCount - 1] of String;
+
+procedure SHChangeNotify(wEventId: Integer; uFlags: Integer; dwItem1: Integer; dwItem2: Integer);
+  external 'SHChangeNotify@shell32.dll stdcall';
+
+function InitializeSetup(): Boolean;
+begin
+  ArchiveExts[0] := 'zip';
+  ArchiveExts[1] := '7z';
+  ArchiveExts[2] := 'rar';
+  ArchiveExts[3] := 'tar';
+  ArchiveExts[4] := 'gz';
+  ArchiveExts[5] := 'tgz';
+  ArchiveExts[6] := 'bz2';
+  ArchiveExts[7] := 'tbz2';
+  ArchiveExts[8] := 'xz';
+  ArchiveExts[9] := 'txz';
+  ArchiveExts[10] := 'zst';
+  ArchiveExts[11] := 'lz4';
+  ArchiveExts[12] := 'lz';
+  ArchiveExts[13] := 'iso';
+  ArchiveExts[14] := 'cab';
+  ArchiveExts[15] := 'wim';
+  ArchiveExts[16] := 'swm';
+  ArchiveExts[17] := 'arj';
+  ArchiveExts[18] := 'lzh';
+  ArchiveExts[19] := 'lha';
+  ArchiveExts[20] := 'ace';
+  ArchiveExts[21] := 'jar';
+  ArchiveExts[22] := 'war';
+  ArchiveExts[23] := 'apk';
+  ArchiveExts[24] := 'ipa';
+  ArchiveExts[25] := 'xar';
+  ArchiveExts[26] := 'cpio';
+  ArchiveExts[27] := 'rpm';
+  ArchiveExts[28] := 'deb';
+  ArchiveExts[29] := 'dmg';
+  ArchiveExts[30] := 'sqlite';
+  ArchiveExts[31] := '001';
+  ArchiveExts[32] := 'pea';
+  ArchiveExts[33] := 'alz';
+  ArchiveExts[34] := 'egg';
+  ArchiveExts[35] := 'z';
+  ArchiveExts[36] := 'zz';
+  Result := True;
+end;
+
+procedure ApplyArchiveAssociations();
+var
+  I: Integer;
+  Ext, ExtKey, BackupKey, CapsKey, UserChoiceKey, SavedDefault: String;
+begin
+  BackupKey := 'Software\361Zip\AssociationBackup';
+  CapsKey := 'Software\361Zip\Capabilities\FileAssociations';
+  for I := 0 to ArchiveExtCount - 1 do
+  begin
+    Ext := ArchiveExts[I];
+    ExtKey := 'Software\Classes\.' + Ext;
+    UserChoiceKey := 'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.' + Ext + '\UserChoice';
+
+    // Keep the user's original default across upgrades so uninstall can restore it.
+    if not RegQueryStringValue(HKCU, BackupKey, Ext, SavedDefault) then
+    begin
+      if RegQueryStringValue(HKCU, ExtKey, '', SavedDefault) then
+        RegWriteStringValue(HKCU, BackupKey, Ext, '1|' + SavedDefault)
+      else
+        RegWriteStringValue(HKCU, BackupKey, Ext, '0|');
+    end;
+
+    RegWriteStringValue(HKCU, ExtKey, '', '361Zip.Archive');
+    RegWriteStringValue(HKCU, ExtKey + '\OpenWithProgids', '361Zip.Archive', '');
+    RegWriteStringValue(HKCU, CapsKey, '.' + Ext, '361Zip.Archive');
+
+    // Best effort: clear an old per-extension UserChoice so the class default applies.
+    // Protected keys may reject deletion; the class default still works on fresh profiles.
+    if not RegDeleteKeyIncludingSubkeys(HKCU, UserChoiceKey) then
+    begin
+      RegDeleteValue(HKCU, UserChoiceKey, 'ProgId');
+      RegDeleteValue(HKCU, UserChoiceKey, 'Hash');
+    end;
+  end;
+  RegWriteStringValue(HKCU, BackupKey, 'enabled', '1');
+  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
+end;
+
+procedure RestoreArchiveAssociations();
+var
+  I: Integer;
+  Ext, ExtKey, BackupKey, CapsKey, SavedDefault, CurrentDefault, Enabled: String;
+begin
+  BackupKey := 'Software\361Zip\AssociationBackup';
+  CapsKey := 'Software\361Zip\Capabilities\FileAssociations';
+  if not RegQueryStringValue(HKCU, BackupKey, 'enabled', Enabled) then Exit;
+
+  for I := 0 to ArchiveExtCount - 1 do
+  begin
+    Ext := ArchiveExts[I];
+    ExtKey := 'Software\Classes\.' + Ext;
+    if RegQueryStringValue(HKCU, BackupKey, Ext, SavedDefault) then
+    begin
+      // Only restore if the user has not picked another default after installation.
+      if RegQueryStringValue(HKCU, ExtKey, '', CurrentDefault) and (CurrentDefault = '361Zip.Archive') then
+      begin
+        if Copy(SavedDefault, 1, 2) = '1|' then
+          RegWriteStringValue(HKCU, ExtKey, '', Copy(SavedDefault, 3, Length(SavedDefault) - 2))
+        else
+          RegDeleteValue(HKCU, ExtKey, '');
+      end;
+      RegDeleteValue(HKCU, BackupKey, Ext);
+    end;
+    RegDeleteValue(HKCU, ExtKey + '\OpenWithProgids', '361Zip.Archive');
+    RegDeleteValue(HKCU, CapsKey, '.' + Ext);
+  end;
+  RegDeleteValue(HKCU, BackupKey, 'enabled');
+  RegDeleteKeyIncludingSubkeys(HKCU, BackupKey);
+  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('openwith') then
+    ApplyArchiveAssociations();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RestoreArchiveAssociations();
+end;
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "立即启动 361Zip"; Flags: nowait postinstall skipifsilent

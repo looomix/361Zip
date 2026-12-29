@@ -10,6 +10,14 @@ plugins {
 group = "com.looomix.zip361"
 version = "1.1.3"
 
+// Keep in sync with Formats.archiveExtensions so the Windows MSI registers every
+// archive type 361Zip can open as a file handler.
+val archiveExtensions = listOf(
+    "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lz4", "lz",
+    "iso", "cab", "wim", "swm", "arj", "lzh", "lha", "ace", "jar", "war", "apk", "ipa", "xar",
+    "cpio", "rpm", "deb", "dmg", "sqlite", "001", "pea", "alz", "egg", "z", "zz"
+)
+
 kotlin {
     jvmToolchain(21)
     compilerOptions {
@@ -78,6 +86,9 @@ compose.desktop {
                 perUserInstall = true
                 upgradeUuid = "e6f4f5c0-2d9b-4f0f-9d8d-365a1b2c3d4e"
                 iconFile.set(rootProject.layout.buildDirectory.file("icons/icon.ico").get().asFile)
+                archiveExtensions.forEach { ext ->
+                    fileAssociation("application/octet-stream", ext, "361Zip Archive")
+                }
             }
 
             linux {

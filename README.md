@@ -74,8 +74,8 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `361Zip-1.1.3-windows-x64-setup.exe` | 现代中文安装器（Inno Setup），按用户安装，可选桌面图标与“打开方式” |
-| Windows 10/11 x64 | `361Zip-1.1.3.msi` | MSI 企业部署安装包，自动创建快捷方式（按用户安装，无需管理员权限） |
+| Windows 10/11 x64 | `361Zip-1.1.3-windows-x64-setup.exe` | 现代中文安装器（Inno Setup），按用户安装，可选桌面图标；安装时默认将全部支持格式设为 361Zip 打开 |
+| Windows 10/11 x64 | `361Zip-1.1.3.msi` | MSI 企业部署安装包，自动创建快捷方式并注册全部支持格式的打开方式（按用户安装，无需管理员权限） |
 | Windows 10/11 x64 | `361Zip-1.1.3-windows-x64-portable.zip` | 免安装绿色版，解压后运行 `361Zip.exe` |
 | Linux x64 | `361Zip-1.1.3-linux-x64-portable.tar.gz` | 免安装版，解压后运行 `bin/361Zip` |
 | Linux x64 | `361Zip_1.1.3_amd64.deb` | Debian / Ubuntu 安装包 |
