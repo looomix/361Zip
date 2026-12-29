@@ -46,7 +46,7 @@ fun App(state: AppState) {
             }
 
             // Drag-and-drop visual feedback overlay.
-            if (state.dragActive && state.dialog == null && state.task == null) {
+            if (state.dragActive && state.dialog == null && state.task == null && !state.preparing) {
                 Box(
                     modifier = Modifier.fillMaxSize().background(colors.primary.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center

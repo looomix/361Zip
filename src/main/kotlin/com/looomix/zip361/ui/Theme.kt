@@ -145,6 +145,5 @@ fun kindGradient(kind: FileKind): Pair<Color, Color> = when (kind) {
     FileKind.DOCUMENT -> Color(0xFF4CB9FF) to Color(0xFF1D8FE8)
     FileKind.CODE -> Color(0xFF2CD4C8) to Color(0xFF0FA5A5)
     FileKind.EXECUTABLE -> Color(0xFF95A5BC) to Color(0xFF5B6B85)
-    FileKind.DISK -> Color(0xFF7F90FF) to Color(0xFF4B5FE8)
     FileKind.GENERIC -> Color(0xFFA0AFC4) to Color(0xFF72829B)
 }

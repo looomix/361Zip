@@ -95,6 +95,7 @@ import com.looomix.zip361.core.ArchiveFormat
 import com.looomix.zip361.core.CompressionLevel
 import com.looomix.zip361.core.FilePickers
 import com.looomix.zip361.core.Formats
+import com.looomix.zip361.core.PathPreflight
 import com.looomix.zip361.core.SevenZipEngine
 import com.looomix.zip361.core.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -682,14 +683,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
         if (raw.isEmpty()) return null to "请选择有效的解压目标文件夹。"
         val path = runCatching { Paths.get(raw) }.getOrNull() ?: return null to "解压目标路径格式不正确，请重新填写。"
         val abs = path.toAbsolutePath().normalize()
-        if (Files.exists(abs) && !Files.isDirectory(abs)) return abs to "解压目标是一个文件，请选择文件夹或更改目标路径。"
-        var ancestor: Path? = abs
-        while (ancestor != null && !Files.exists(ancestor)) ancestor = ancestor.parent
-        if (ancestor != null) {
-            if (!Files.isDirectory(ancestor)) return abs to "目标路径中的上级不是文件夹：$ancestor"
-            if (!Files.isWritable(ancestor)) return abs to "目标位置没有写入权限：$ancestor"
-        }
-        return abs to null
+        return abs to PathPreflight.directoryWritable(abs)
     }
 
     LaunchedEffect(dest, password, overwrite, d.archive) {
@@ -828,6 +822,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
 @Composable
 private fun InfoContent(state: AppState, d: AppDialog.Info) {
     val colors = LocalAppColors.current
+    RegisterDialogEnter(state) { state.closeDialog() }
     DialogFrame(
         title = d.title,
         subtitle = d.subtitle,
@@ -926,13 +921,14 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
             }
             result is PreviewResult.NeedPassword -> {
                 val msg = (result as PreviewResult.NeedPassword).message
+                val wrong = msg.contains("密码错误") || msg.contains("不正确")
                 PreviewNotice(
                     icon = Icons.Rounded.Lock,
-                    title = "需要密码",
+                    title = if (wrong) "密码错误" else "需要密码",
                     message = msg,
                     color = colors.primary,
-                    primaryLabel = "输入密码",
-                    onPrimary = { state.previewPasswordFailed(d.archive, d.entry) }
+                    primaryLabel = if (wrong) "重新输入" else "输入密码",
+                    onPrimary = { state.previewPasswordFailed(d.archive, d.entry, wrong) }
                 )
             }
             result is PreviewResult.Failed -> {
@@ -1508,7 +1504,7 @@ fun TaskDialog(state: AppState, task: TaskState) {
             Spacer(Modifier.height(14.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Text("处理期间请勿关闭窗口 · 按 Esc 可取消任务", color = colors.textMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                SoftButton("取消任务", onClick = { state.requestCancelTask() }, enabled = task.cancellable, height = 34.dp, fontSize = 12.sp)
+                SoftButton("取消任务", onClick = { state.requestCancelTask() }, height = 34.dp, fontSize = 12.sp)
             }
         }
     }

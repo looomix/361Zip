@@ -121,6 +121,10 @@ fun main(args: Array<String>) = application {
                             state.requestCancelTask()
                             true
                         }
+                        state.preparing -> {
+                            state.cancelPreparing()
+                            true
+                        }
                         state.textFocus.isAnyFocused -> false
                         state.filter.isNotEmpty() -> {
                             state.clearFilterAndBlur()
@@ -267,14 +271,26 @@ fun main(args: Array<String>) = application {
 
 private fun createDropTarget(window: java.awt.Window, state: AppState): DropTarget {
     val adapter = object : DropTargetAdapter() {
+        fun canAccept(): Boolean = state.dialog == null && state.task == null && !state.preparing
+
         override fun dragEnter(dtde: DropTargetDragEvent) {
-            dtde.acceptDrag(DnDConstants.ACTION_COPY)
-            state.dragActive = true
+            if (canAccept()) {
+                dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                state.dragActive = true
+            } else {
+                dtde.rejectDrag()
+                state.dragActive = false
+            }
         }
 
         override fun dragOver(dtde: DropTargetDragEvent) {
-            dtde.acceptDrag(DnDConstants.ACTION_COPY)
-            state.dragActive = true
+            if (canAccept()) {
+                dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                state.dragActive = true
+            } else {
+                dtde.rejectDrag()
+                state.dragActive = false
+            }
         }
 
         override fun dragExit(dtde: DropTargetEvent) {

@@ -51,6 +51,8 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import com.looomix.zip361.core.FileKind
 import com.looomix.zip361.core.Formats
 import com.looomix.zip361.core.Location
+import com.looomix.zip361.core.PathKeys
+import com.looomix.zip361.core.Platform
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -73,8 +75,7 @@ fun Sidebar(state: AppState) {
         addIfExists("Documents", "文档", Icons.Rounded.Description, Color(0xFF4CB9FF) to Color(0xFF1D8FE8))
         addIfExists("Downloads", "下载", Icons.Rounded.Download, Color(0xFF2FD6A3) to Color(0xFF0EA87A))
         addIfExists("Pictures", "图片", Icons.Rounded.Image, Color(0xFFB688FF) to Color(0xFF7C4DFF))
-        val windows = System.getProperty("os.name").lowercase().contains("win")
-        if (!windows) {
+        if (!Platform.isWindows) {
             val root = Paths.get("/")
             if (list.none { it.path == root }) list += QuickLink("文件系统", root, Icons.Rounded.Storage, Color(0xFF7F90FF) to Color(0xFF4B5FE8))
         }
@@ -83,9 +84,8 @@ fun Sidebar(state: AppState) {
     val roots = remember {
         val all = runCatching { java.io.File.listRoots().toList() }.getOrDefault(emptyList())
             .map { it.toPath().toAbsolutePath().normalize() }
-        val windows = System.getProperty("os.name").lowercase().contains("win")
         // Linux/macOS already has "/" in Quick Access ("文件系统"); avoid showing it twice.
-        if (windows) all else all.filter { it != Paths.get("/") }
+        if (Platform.isWindows) all else all.filter { it != Paths.get("/") }
     }
 
     Row(Modifier.width(228.dp).fillMaxHeight()) {
@@ -125,7 +125,7 @@ fun Sidebar(state: AppState) {
                     shown.forEach { pathStr ->
                         val p = runCatching { Paths.get(pathStr) }.getOrNull()
                         val name = p?.fileName?.toString() ?: pathStr
-                        val selected = (state.location as? Location.Archive)?.archive?.toAbsolutePath()?.normalize()?.toString() == pathStr
+                        val selected = (state.location as? Location.Archive)?.let { PathKeys.normalize(it.archive.toAbsolutePath().normalize().toString()) == PathKeys.normalize(pathStr) } == true
                         RecentItem(
                             name = name,
                             subtitle = p?.parent?.toString() ?: "",
@@ -161,27 +161,29 @@ fun Sidebar(state: AppState) {
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
-                SectionTitle("设备与磁盘")
-                roots.forEach { root ->
-                    val label = if (root.toString().length >= 2 && root.toString()[1] == ':') {
-                        "本地磁盘 (${root.toString().take(2)})"
-                    } else if (root.toString() == "/") "根目录 (/)" else root.toString()
-                    val subtitle = runCatching {
-                        val file = root.toFile()
-                        val total = file.totalSpace
-                        val free = file.usableSpace
-                        if (total > 0) "可用 ${com.looomix.zip361.core.Formats.formatSize(free)} / ${com.looomix.zip361.core.Formats.formatSize(total)}" else null
-                    }.getOrNull()
-                    val selected = (state.location as? Location.Fs)?.dir == root
-                    SideItem(
-                        label = label,
-                        subtitle = subtitle,
-                        icon = Icons.Rounded.Storage,
-                        gradient = Color(0xFF7F90FF) to Color(0xFF4B5FE8),
-                        selected = selected,
-                        onClick = { state.navigateTo(Location.Fs(root)) }
-                    )
+                if (roots.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    SectionTitle("设备与磁盘")
+                    roots.forEach { root ->
+                        val label = if (root.toString().length >= 2 && root.toString()[1] == ':') {
+                            "本地磁盘 (${root.toString().take(2)})"
+                        } else if (root.toString() == "/") "根目录 (/)" else root.toString()
+                        val subtitle = runCatching {
+                            val file = root.toFile()
+                            val total = file.totalSpace
+                            val free = file.usableSpace
+                            if (total > 0) "可用 ${Formats.formatSize(free)} / ${Formats.formatSize(total)}" else null
+                        }.getOrNull()
+                        val selected = (state.location as? Location.Fs)?.dir == root
+                        SideItem(
+                            label = label,
+                            subtitle = subtitle,
+                            icon = Icons.Rounded.Storage,
+                            gradient = Color(0xFF7F90FF) to Color(0xFF4B5FE8),
+                            selected = selected,
+                            onClick = { state.navigateTo(Location.Fs(root)) }
+                        )
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
             }

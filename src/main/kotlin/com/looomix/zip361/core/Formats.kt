@@ -30,7 +30,7 @@ object Formats {
     private val audioExtensions = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma", "ape", "opus", "mid")
     private val documentExtensions = setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "txt", "md", "rtf", "odt", "ods", "csv", "epub", "mobi")
     private val codeExtensions = setOf("kt", "kts", "java", "py", "go", "rs", "c", "cpp", "h", "hpp", "js", "ts", "tsx", "jsx", "html", "css", "json", "xml", "yml", "yaml", "toml", "gradle", "sh", "bat", "ps1", "sql", "properties", "ini")
-    private val executableExtensions = setOf("exe", "msi", "dll", "bat", "cmd", "com", "scr", "appimage", "run", "bin", "dmg", "pkg")
+    private val executableExtensions = setOf("exe", "msi", "dll", "com", "scr", "appimage", "run", "bin", "pkg")
 
     fun formatSize(bytes: Long): String {
         if (bytes < 0) return "—"
@@ -87,7 +87,7 @@ object Formats {
                 lower.endsWith(".tar.bz2") -> "TAR.BZ2 压缩包"
                 lower.endsWith(".tar.xz") -> "TAR.XZ 压缩包"
                 lower.endsWith(".tar.zst") -> "TAR.ZST 压缩包"
-                else -> extensionOf(base).uppercase() + " 压缩包"
+                else -> extensionOf(base).uppercase().ifBlank { "分卷" } + " 压缩包"
             }
         }
         val ext = extensionOf(name)
@@ -103,7 +103,7 @@ object Formats {
             name.endsWith(".tar.bz2") -> "TAR.BZ2"
             name.endsWith(".tar.xz") -> "TAR.XZ"
             name.endsWith(".tar.zst") -> "TAR.ZST"
-            else -> extensionOf(name).uppercase().ifBlank { "压缩包" }
+            else -> extensionOf(name).uppercase().ifBlank { "分卷" }
         }
     }
 

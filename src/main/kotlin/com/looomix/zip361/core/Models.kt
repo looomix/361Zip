@@ -68,8 +68,6 @@ data class CompressionOptions(
     val volumeSizeMb: Int? = null
 )
 
-data class TaskProgress(val percent: Int, val message: String)
-
 data class RunResult(
     val exitCode: Int,
     val output: String,
@@ -134,7 +132,6 @@ enum class FileKind(val label: String) {
     DOCUMENT("文档"),
     CODE("代码"),
     EXECUTABLE("程序"),
-    DISK("磁盘"),
     GENERIC("文件")
 }
 

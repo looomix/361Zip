@@ -171,9 +171,9 @@ fun MenuRow(state: AppState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             MenuRoot("文件", openMenu == "文件", { openMenu = if (openMenu == "文件") null else "文件" }, { openMenu = null }) {
-                MenuItem("打开压缩包…", Icons.Rounded.FolderOpen, "Ctrl+O", enabled = state.task == null) { state.openArchiveFileDialog() }
-                MenuItem("全选当前列表", Icons.Rounded.Add, "Ctrl+A", enabled = state.task == null) { state.selectAll() }
-                MenuItem("刷新", Icons.Rounded.Refresh, "F5", enabled = state.task == null) { state.refresh() }
+                MenuItem("打开压缩包…", Icons.Rounded.FolderOpen, "Ctrl+O", enabled = !state.isBusy) { state.openArchiveFileDialog() }
+                MenuItem("全选当前列表", Icons.Rounded.Add, "Ctrl+A", enabled = !state.isBusy) { state.selectAll() }
+                MenuItem("刷新", Icons.Rounded.Refresh, "F5", enabled = !state.isBusy) { state.refresh() }
                 MenuDivider()
                 MenuItem("退出 361Zip", Icons.Rounded.Close) { state.quit() }
             }
@@ -196,7 +196,7 @@ fun MenuRow(state: AppState) {
             }
             MenuRoot("工具", openMenu == "工具", { openMenu = if (openMenu == "工具") null else "工具" }, { openMenu = null }) {
                 MenuItem("压缩包 / 文件信息", Icons.Rounded.Info, enabled = state.canInfo) { state.showInfo() }
-                MenuItem("设置", Icons.Rounded.Settings) { state.showSettings() }
+                MenuItem("设置", Icons.Rounded.Settings, enabled = !state.isBusy) { state.showSettings() }
                 MenuItem(
                     if (state.settings.theme == ThemeMode.DARK) "切换到浅色模式" else "切换到深色模式",
                     Icons.Rounded.Palette
@@ -410,8 +410,8 @@ fun Toolbar(state: AppState) {
             Spacer(Modifier.height(2.dp))
             Text(
                 state.engine?.let { engine ->
-                    if (engine.available) "7-Zip ${engine.version ?: "26.06"} · 本地离线处理" else "7-Zip 内核未就绪"
-                } ?: "7-Zip 26.06 · 本地离线处理",
+                    if (engine.available) "7-Zip ${engine.version ?: "未知版本"} · 本地离线处理" else "7-Zip 内核未就绪"
+                } ?: "正在检测 7-Zip 内核…",
                 color = colors.textMuted,
                 fontSize = 11.sp
             )

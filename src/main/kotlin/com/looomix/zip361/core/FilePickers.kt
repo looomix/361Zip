@@ -56,7 +56,11 @@ object FilePickers {
         chooser.selectedFile = initial.toFile()
         if (chooser.showSaveDialog(parent) == JFileChooser.APPROVE_OPTION) {
             var target = chooser.selectedFile.toPath()
-            val name = target.fileName?.toString().orEmpty()
+            var name = target.fileName?.toString()?.trim().orEmpty()
+            if (name.isBlank()) {
+                name = initial.fileName?.toString()?.trim().orEmpty().ifBlank { "archive" }
+                target = target.resolveSibling(name)
+            }
             if (extension.isNotBlank() && !name.lowercase().endsWith(".${extension.lowercase()}")) {
                 target = target.resolveSibling("$name.$extension")
             }

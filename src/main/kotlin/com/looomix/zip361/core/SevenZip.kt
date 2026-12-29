@@ -20,8 +20,6 @@ import java.util.concurrent.atomic.AtomicReference
 
 object Platform {
     val isWindows: Boolean = System.getProperty("os.name").lowercase().contains("win")
-    val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac")
-    val isLinux: Boolean = System.getProperty("os.name").lowercase().contains("linux")
 
     val appDataDir: Path by lazy {
         val home = Paths.get(System.getProperty("user.home"))
@@ -295,7 +293,7 @@ class SevenZipRunner(val binary: Path) {
         }
         runCatching { errThread.join(1000) }
         val wasCancelled = cancelled.get()
-        val exit = if (finished) runCatching { process.exitValue() }.getOrDefault(2) else 255
+        val exit = if (!copyOk) 255 else if (finished) runCatching { process.exitValue() }.getOrDefault(2) else 255
         current.compareAndSet(process, null)
         val errText = String(errBytes.toByteArray(), StandardCharsets.UTF_8)
         return RunResult(exit, errText.ifBlank { if (!copyOk) "写入目标文件失败" else "" }, wasCancelled)
@@ -307,6 +305,7 @@ object SevenZipEngine {
     private val versionRegex = Regex("""7-Zip(?:\s*\([^)]*\))?\s+(\d+\.\d+)""")
     private val digestCache = ConcurrentHashMap<String, String>()
 
+    @Synchronized
     fun locate(customPath: String?): EngineStatus {
         val engineDir = Platform.appDataDir.resolve("engine")
         runCatching { Files.createDirectories(engineDir) }
@@ -470,16 +469,17 @@ object SevenZipEngine {
             pb.environment()["LC_ALL"] = "C.UTF-8"
             val p = pb.start()
             runCatching { p.outputStream.close() }
-            val bytes = ByteArray(8192)
-            var total = 0
-            val input = p.inputStream
+            val found = AtomicReference<String?>()
             val reader = Thread {
                 try {
-                    while (true) {
-                        val n = input.read(bytes, total, bytes.size - total)
-                        if (n < 0) break
-                        total += n
-                        if (total >= bytes.size) break
+                    // Read every line to keep the pipe drained; a verbose "7z i" output
+                    // must not block the child, and the version can appear after long logs.
+                    p.inputStream.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
+                        for (line in lines) {
+                            if (found.get() == null) {
+                                versionRegex.find(line)?.let { found.set(it.groupValues[1]) }
+                            }
+                        }
                     }
                 } catch (_: Exception) {
                 }
@@ -491,10 +491,8 @@ object SevenZipEngine {
                 reader.join(500)
                 return null
             }
-            reader.join(500)
-            val text = String(bytes, 0, total.coerceAtMost(bytes.size), StandardCharsets.UTF_8)
-            val m = versionRegex.find(text) ?: return null
-            m.groupValues[1]
+            reader.join(1500)
+            return found.get()
         } catch (_: Exception) {
             null
         }

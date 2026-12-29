@@ -236,11 +236,10 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             if (Files.isDirectory(target)) {
                 throw ArchiveException("目标位置存在同名文件夹，无法用文件覆盖：$target")
             }
-            Files.deleteIfExists(target)
         }
         Files.createDirectories(target.parent)
         try {
-            Files.move(src, target, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(src, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (_: Exception) {
             Files.move(src, target, StandardCopyOption.REPLACE_EXISTING)
         }
@@ -351,7 +350,8 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             }
         }
 
-        val tempBase = outDir.resolve(".361zip-tmp-${UUID.randomUUID()}.${options.format.ext}")
+        val workspace = createTrackedStaging(outDir)
+        val tempBase = workspace.resolve("output.${options.format.ext}")
         try {
             if (appendToExisting) {
                 // Work on a private copy and swap in only after the append succeeds.
@@ -362,24 +362,12 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             if (!mixed) {
                 val cwd = common!!
                 val names = relativeNames!!
-                val args = mutableListOf(
-                    "a",
-                    "-t${options.format.ext}",
-                    "-mx=${options.level.mx}",
-                    "-y", "-bsp1", "-sccUTF-8"
-                )
-                if (!password.isNullOrEmpty()) {
-                    args += "-p$password"
-                    if (options.format == ArchiveFormat.SEVEN_ZIP) {
-                        if (options.encryptNames) args += "-mhe=on"
-                    } else if (options.format == ArchiveFormat.ZIP) {
-                        args += "-mem=AES256"
-                    }
+                val args = baseCompressArgs(options, password).apply {
+                    options.volumeSizeMb?.let { add("-v${it}m") }
+                    add("--")
+                    add(tempBase.toString())
+                    addAll(names)
                 }
-                options.volumeSizeMb?.let { args += "-v${it}m" }
-                args += "--"
-                args += tempBase.toString()
-                args += names
                 res = runner.run(args, onProgress, workingDir = cwd)
                 finishOrThrow(res, "该压缩包已加密，请输入密码。")
             } else {
@@ -390,25 +378,11 @@ class ArchiveService(private val engineProvider: () -> Path?) {
                 for ((index, source) in absSources.withIndex()) {
                     val wd = source.parent ?: throw ArchiveException("不支持直接压缩磁盘根目录。")
                     val singleName = source.fileName?.toString() ?: throw ArchiveException("无效的文件名：$source")
-                    val args = mutableListOf(
-                        "a",
-                        "-t${options.format.ext}",
-                        "-mx=${options.level.mx}",
-                        "-y", "-bsp1", "-sccUTF-8"
-                    )
-                    if (!password.isNullOrEmpty()) {
-                        args += "-p$password"
-                        if (options.format == ArchiveFormat.SEVEN_ZIP) {
-                            if (options.encryptNames) args += "-mhe=on"
-                        } else if (options.format == ArchiveFormat.ZIP) {
-                            args += "-mem=AES256"
-                        }
+                    val args = baseCompressArgs(options, password).apply {
+                        add("--")
+                        add(tempBase.toString())
+                        add(singleName)
                     }
-                    // -v is only meaningful when creating the first volume set.
-                    if (index == 0) options.volumeSizeMb?.let { args += "-v${it}m" }
-                    args += "--"
-                    args += tempBase.toString()
-                    args += singleName
                     val itemProgress: ((Int, String) -> Unit)? = if (onProgress == null) null else { p, msg ->
                         val combined = ((index * 100) + p.coerceIn(0, 100)) / total
                         val label = if (msg.isBlank()) "正在添加 ${singleName}（${index + 1}/$total）"
@@ -423,10 +397,27 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             }
             finalizeOutput(tempBase, abs, isVolume)
             return res
-        } catch (e: Exception) {
-            cleanupTempOutput(tempBase)
-            throw e
+        } finally {
+            discardStaging(workspace)
         }
+    }
+
+    private fun baseCompressArgs(options: CompressionOptions, password: String?): MutableList<String> {
+        val args = mutableListOf(
+            "a",
+            "-t${options.format.ext}",
+            "-mx=${options.level.mx}",
+            "-y", "-bsp1", "-sccUTF-8"
+        )
+        if (!password.isNullOrEmpty()) {
+            args += "-p$password"
+            if (options.format == ArchiveFormat.SEVEN_ZIP) {
+                if (options.encryptNames) args += "-mhe=on"
+            } else if (options.format == ArchiveFormat.ZIP) {
+                args += "-mem=AES256"
+            }
+        }
+        return args
     }
 
     private fun finalizeOutput(tempBase: Path, targetBase: Path, isVolume: Boolean) {
@@ -441,7 +432,8 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             return
         }
         val prefix = tempBase.fileName.toString() + "."
-        val parts = Files.list(outDir).use { stream ->
+        val partsDir = tempBase.parent ?: throw ArchiveException("分卷暂存目录无效：$tempBase")
+        val parts = Files.list(partsDir).use { stream ->
             stream.filter { it.fileName.toString().startsWith(prefix) }.sorted().toList()
         }
         if (parts.isEmpty()) throw ArchiveException("分卷压缩未生成分卷文件。")
@@ -471,17 +463,6 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         }.getOrDefault(emptyList())
     }
 
-    private fun cleanupTempOutput(tempBase: Path) {
-        val outDir = tempBase.parent ?: return
-        val prefix = tempBase.fileName.toString()
-        runCatching { Files.deleteIfExists(tempBase) }
-        runCatching {
-            Files.list(outDir).use { stream ->
-                stream.filter { it.fileName.toString().startsWith(prefix + ".") }.toList()
-            }.forEach { StagingRegistry.deleteTree(it) }
-        }
-    }
-
     fun test(archive: Path, password: String? = null, onProgress: ((Int, String) -> Unit)? = null): RunResult {
         val abs = archive.toAbsolutePath().normalize()
         val runner = newRunner()
@@ -505,7 +486,8 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             throw ArchiveException("仅支持删除 ZIP / 7Z 压缩包内的条目，其他格式请解压后重新压缩。")
         }
         val outDir = abs.parent ?: throw ArchiveException("无效的压缩包路径：$abs")
-        val tempBase = outDir.resolve(".361zip-tmp-${UUID.randomUUID()}.$ext")
+        val workspace = createTrackedStaging(outDir)
+        val tempBase = workspace.resolve("archive.$ext")
         try {
             // Modify a private copy and swap it in only on success, so a failed or cancelled
             // delete can never leave the original archive half-modified.
@@ -531,9 +513,8 @@ class ArchiveService(private val engineProvider: () -> Path?) {
                 Files.move(tempBase, abs, StandardCopyOption.REPLACE_EXISTING)
             }
             return res
-        } catch (e: Exception) {
-            cleanupTempOutput(tempBase)
-            throw e
+        } finally {
+            discardStaging(workspace)
         }
     }
 
@@ -629,7 +610,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             if (Regex("""^[A-Za-z]:""").containsMatchIn(p)) fatal = true
             val segments = p.split('/', '\\').filter { it.isNotEmpty() }
             if (segments.any { it == ".." }) fatal = true
-            if (Platform.isWindows && segments.any { reserved.matches(it) || it.endsWith(" ") || it.endsWith(".") }) fatal = true
+            if (Platform.isWindows && segments.any { reserved.matches(it) || it.endsWith(" ") || it.endsWith(".") || it.contains(':') }) fatal = true
             if (fatal && badPaths.size < 5) badPaths.add(p)
         }
         if (badPaths.isNotEmpty()) {
@@ -693,8 +674,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
                 lower.contains("cannot open encrypted archive") ||
                 lower.contains("can not open encrypted archive") ||
                 lower.contains("enter password") ||
-                lower.contains("data error in encrypted file") ||
-                lower.contains("encrypted archive")
+                lower.contains("data error in encrypted file")
         }
 
         fun cleanError(output: String, fallback: String): String {

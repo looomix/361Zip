@@ -124,8 +124,10 @@ object ErrorAdvice {
 }
 
 object SearchQuery {
+    private val whitespace = Regex("\\s+")
+
     fun matches(name: String, typeLabel: String, query: String): Boolean {
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val tokens = query.trim().split(whitespace).filter { it.isNotBlank() }
         if (tokens.isEmpty()) return true
         val haystack = "$name $typeLabel".lowercase(Locale.ROOT)
         return tokens.all { haystack.contains(it.lowercase(Locale.ROOT)) }
@@ -133,20 +135,22 @@ object SearchQuery {
 }
 
 object RelativeTime {
+    private val timeFormat = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+    private val monthDayFormat = java.time.format.DateTimeFormatter.ofPattern("M月d日")
+    private val yearDateFormat = java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d")
+
     fun format(millis: Long?, now: Long = System.currentTimeMillis()): String {
         if (millis == null || millis <= 0) return "—"
         val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
         val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
         val days = ChronoUnit.DAYS.between(date, today)
-        val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-            .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+        val time = timeFormat.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
         return when {
             days == 0L -> "今天 $time"
             days == 1L -> "昨天 $time"
             days in 2..6 -> "${days} 天前"
-            date.year == today.year -> java.time.format.DateTimeFormatter.ofPattern("M月d日")
-                .format(date)
-            else -> java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d").format(date)
+            date.year == today.year -> monthDayFormat.format(date)
+            else -> yearDateFormat.format(date)
         }
     }
 
@@ -157,6 +161,7 @@ object DiagnosticLog {
     private const val MAX_BYTES = 256L * 1024
     private val file: Path by lazy { Platform.appDataDir.resolve("logs").resolve("operations.log") }
 
+    @Synchronized
     fun record(operation: String, success: Boolean, detail: String = "") {
         runCatching {
             Files.createDirectories(file.parent)

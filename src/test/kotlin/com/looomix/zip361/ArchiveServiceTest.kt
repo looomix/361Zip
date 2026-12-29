@@ -74,6 +74,8 @@ class ArchiveServiceTest {
             assertTrue(listing7.entries.any { it.path.endsWith("sub/notes.md") })
             val testRes = svc.test(seven)
             assertTrue(testRes.ok)
+            val leftovers = Files.list(tmp).use { st -> st.map { it.fileName.toString() }.filter { it.startsWith(".361zip-") }.toList() }
+            assertFalse(leftovers.isNotEmpty(), "成功的压缩/解压流程不应遗留暂存文件: $leftovers")
         } finally {
             tmp.toFile().deleteRecursively()
         }

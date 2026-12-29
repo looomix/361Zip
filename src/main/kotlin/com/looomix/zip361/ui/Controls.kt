@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +67,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -153,7 +151,6 @@ fun iconForKind(kind: FileKind): ImageVector = when (kind) {
     FileKind.DOCUMENT -> Icons.Rounded.Description
     FileKind.CODE -> Icons.Rounded.Code
     FileKind.EXECUTABLE -> Icons.Rounded.Settings
-    FileKind.DISK -> Icons.Rounded.Storage
     FileKind.GENERIC -> Icons.Rounded.InsertDriveFile
 }
 
@@ -596,5 +593,3 @@ fun VerticalSeparator(height: Dp = 42.dp) {
     val colors = LocalAppColors.current
     Box(Modifier.width(1.dp).height(height).background(colors.border.copy(alpha = 0.8f)))
 }
-
-fun Color.isLight(): Boolean = luminance() > 0.55f

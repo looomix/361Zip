@@ -406,25 +406,19 @@ private fun ResizableHeaderCell(state: AppState, column: String, width: Int, con
                 .fillMaxHeight()
                 .pointerHoverIcon(PointerIcon(Cursor(Cursor.E_RESIZE_CURSOR)))
                 .pointerInput(column) {
+                    fun currentWidth(): Int = when (column) {
+                        "size" -> state.settings.colSizeWidth
+                        "packed" -> state.settings.colPackedWidth
+                        "type" -> state.settings.colTypeWidth
+                        else -> state.settings.colDateWidth
+                    }
+                    fun persist() = state.updateColumnWidth(column, currentWidth(), true)
                     detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val current = when (column) {
-                                "size" -> state.settings.colSizeWidth
-                                "packed" -> state.settings.colPackedWidth
-                                "type" -> state.settings.colTypeWidth
-                                else -> state.settings.colDateWidth
-                            }
-                            state.updateColumnWidth(column, current, true)
-                        }
+                        onDragEnd = { persist() },
+                        onDragCancel = { persist() }
                     ) { change, dragAmount ->
                         change.consume()
-                        val current = when (column) {
-                            "size" -> state.settings.colSizeWidth
-                            "packed" -> state.settings.colPackedWidth
-                            "type" -> state.settings.colTypeWidth
-                            else -> state.settings.colDateWidth
-                        }
-                        state.updateColumnWidth(column, (current + dragAmount / density).toInt())
+                        state.updateColumnWidth(column, (currentWidth() + dragAmount / density).toInt())
                     }
                 }
         )
@@ -450,7 +444,6 @@ private fun HeaderCell(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start
     ) {
-        if (!sortable && label == "压缩后") Spacer(Modifier.weight(1f))
         Text(
             text = label,
             color = if (active) colors.primary else colors.textSecondary,
@@ -526,7 +519,7 @@ private fun FileRow(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             if (event.type == PointerEventType.Press && event.button == PointerButton.Secondary) {
-                                if (!selected) state.selectOnly(item.key)
+                                state.selectContextTarget(item.key)
                                 contextMenu = true
                                 event.changes.forEach { it.consume() }
                             }

@@ -103,10 +103,10 @@ class SettingsStore(
             windowX = nullableInt("windowX"),
             windowY = nullableInt("windowY"),
             windowMaximized = boolValue("windowMaximized", false),
-            colSizeWidth = boundedInt("colSizeWidth", 96, 72, 220),
-            colPackedWidth = boundedInt("colPackedWidth", 96, 72, 220),
-            colTypeWidth = boundedInt("colTypeWidth", 126, 80, 260),
-            colDateWidth = boundedInt("colDateWidth", 142, 110, 240)
+            colSizeWidth = boundedInt("colSizeWidth", 96, 72, 260),
+            colPackedWidth = boundedInt("colPackedWidth", 96, 72, 260),
+            colTypeWidth = boundedInt("colTypeWidth", 126, 72, 260),
+            colDateWidth = boundedInt("colDateWidth", 142, 72, 260)
         )
     }
 
