@@ -14,6 +14,9 @@ local.properties
 src/main/resources/engine/*
 !src/main/resources/engine/.gitkeep
 
+# Generated installer artwork
+installer/assets/*.bmp
+
 # OS / logs
 .DS_Store
 Thumbs.db
