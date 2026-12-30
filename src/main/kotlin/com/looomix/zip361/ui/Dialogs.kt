@@ -60,7 +60,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -90,7 +89,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerIcon
+import com.looomix.zip361.core.AppLanguage
 import com.looomix.zip361.core.AppSettings
+import com.looomix.zip361.core.I18n
 import com.looomix.zip361.core.ArchiveFormat
 import com.looomix.zip361.core.CompressionLevel
 import com.looomix.zip361.core.FilePickers
@@ -746,8 +747,9 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(d.archive.fileName?.toString() ?: "", color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val archiveSize = runCatching { Files.size(d.archive) }.getOrDefault(0L)
                     Text(
-                        "压缩包大小 ${Formats.formatSize(runCatching { Files.size(d.archive) }.getOrDefault(0L))}",
+                        "压缩包大小 ${Formats.formatSize(archiveSize)}",
                         color = colors.textSecondary,
                         fontSize = 11.sp
                     )
@@ -1001,9 +1003,10 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
                         }
                     }
                     else -> {
+                        val previewType = if (ext.isBlank()) "此类型" else "${ext.uppercase()} 类型"
                         PreviewNotice(
                             icon = Icons.Rounded.InsertDriveFile,
-                            title = "暂不支持内置预览 ${if (ext.isBlank()) "此类型" else ext.uppercase() + " 类型"}",
+                            title = "暂不支持内置预览 $previewType",
                             message = "该文件大小为 ${Formats.formatSize(d.entry.size)}。你可以把它提取到文件夹，或解压后用系统程序打开。",
                             color = colors.primary,
                             primaryLabel = "用系统程序打开",
@@ -1061,6 +1064,7 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
     val colors = LocalAppColors.current
     val scope = rememberCoroutineScope()
     var theme by remember(d) { mutableStateOf(d.initial.theme) }
+    var language by remember(d) { mutableStateOf(d.initial.language) }
     var format by remember(d) { mutableStateOf(d.initial.defaultFormat) }
     var level by remember(d) { mutableStateOf(d.initial.defaultLevel) }
     var customEngine by remember(d) { mutableStateOf(d.initial.customEngine) }
@@ -1084,6 +1088,7 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
                 state.saveSettings(
                     d.initial.copy(
                         theme = theme,
+                        language = language,
                         defaultFormat = format,
                         defaultLevel = level,
                         customEngine = custom,
@@ -1133,6 +1138,34 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
             )
         }
     ) {
+        SettingsSection("切换语言")
+        Text(
+            "选择界面显示语言，点击即可实时预览；点击“保存设置”后生效并记住选择。",
+            color = colors.textMuted,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        AppLanguage.entries.chunked(5).forEachIndexed { rowIndex, rowLanguages ->
+            if (rowIndex > 0) Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                rowLanguages.forEach { lang ->
+                    SoftButton(
+                        text = lang.nativeName,
+                        onClick = {
+                            language = lang
+                            I18n.current = lang
+                        },
+                        selected = language == lang,
+                        height = 34.dp,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(5 - rowLanguages.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
         SettingsSection("外观")
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {

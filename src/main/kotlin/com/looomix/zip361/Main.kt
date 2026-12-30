@@ -11,6 +11,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.looomix.zip361.core.I18n
 import com.looomix.zip361.core.Location
 import com.looomix.zip361.core.ThemeMode
 import com.looomix.zip361.ui.App
@@ -230,10 +231,10 @@ fun main(args: Array<String>) = application {
             }
         }
 
-        LaunchedEffect(state.location) {
+        LaunchedEffect(state.location, I18n.current) {
             val label = when (val loc = state.location) {
                 is Location.Fs -> loc.dir.fileName?.toString() ?: loc.dir.toString()
-                is Location.Archive -> loc.archive.fileName?.toString() ?: "压缩包"
+                is Location.Archive -> loc.archive.fileName?.toString() ?: I18n.translate("压缩包")
             }
             runCatching { window.title = "361Zip - $label" }
         }

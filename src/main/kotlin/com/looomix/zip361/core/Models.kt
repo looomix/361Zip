@@ -92,6 +92,7 @@ class ArchiveException(
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.LIGHT,
+    val language: AppLanguage = AppLanguage.systemDefault(),
     val defaultFormat: ArchiveFormat = ArchiveFormat.ZIP,
     val defaultLevel: CompressionLevel = CompressionLevel.NORMAL,
     val customEngine: String = "",

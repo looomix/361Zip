@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.awt.ComposeWindow
 import com.looomix.zip361.core.AppSettings
+import com.looomix.zip361.core.AppLanguage
+import com.looomix.zip361.core.I18n
 import com.looomix.zip361.core.ArchiveEntry
 import com.looomix.zip361.core.ArchiveException
 import com.looomix.zip361.core.ArchiveFormat
@@ -209,6 +211,7 @@ class AppState(
     private val previewService = ArchiveService(engineProvider)
 
     init {
+        I18n.current = settings.language
         runCatching { StagingRegistry.cleanupStale() }
         val pruned = settings.recent.filter { p -> runCatching { Files.isRegularFile(Paths.get(p)) }.getOrDefault(false) }
         if (pruned.size != settings.recent.size) {
@@ -862,6 +865,7 @@ class AppState(
 
     fun closeDialog() {
         themePreview = null
+        I18n.current = settings.language
         dialogEnterHandler = null
         dialog = null
     }
@@ -896,6 +900,7 @@ class AppState(
         )
         val engineChanged = merged.customEngine != current.customEngine
         settings = merged
+        I18n.current = merged.language
         themePreview = null
         val saved = store.save(merged)
         if (engineChanged) refreshEngine()
@@ -1886,6 +1891,7 @@ class AppState(
 
     fun resetSettings() {
         val updated = AppSettings(
+            language = settings.language,
             recent = settings.recent,
             windowWidth = settings.windowWidth,
             windowHeight = settings.windowHeight,

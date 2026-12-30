@@ -1,0 +1,244 @@
+\n大小：	Taille :
+  ·  压缩率 	  ·  Taux 
+  ·  解压后 	  ·  Extrait 
+ · 修改时间：	 · Modifié :
+361Zip 使用 7-Zip 作为压缩 / 解压内核。7-Zip 是 Igor Pavlov 的开源项目，遵循 LGPL-2.1+ 等许可。	361Zip utilise 7-Zip comme moteur de compression / extraction. 7-Zip est un projet open source d'Igor Pavlov, sous licence LGPL-2.1+ et autres.
+361Zip 偏好设置	Préférences de 361Zip
+361Zip 提示	Notification 361Zip
+361Zip 是完全开源、无广告、无账号、无追踪的桌面压缩软件。所有压缩与解压都在你的电脑本地完成，文件不会离开本机。	361Zip est un archiveur de bureau entièrement open source, sans publicité, compte ni suivi. Toute compression et extraction se fait localement ; vos fichiers ne quittent jamais votre ordinateur.
+7-Zip 内核	Moteur 7-Zip
+7-Zip 内核未就绪	Le moteur 7-Zip n'est pas prêt
+7Z 使用 AES-256 加密	7Z utilise le chiffrement AES-256
+GitHub 主页	Accueil GitHub
+GitHub 项目主页	Projet GitHub
+ZIP 使用 AES-256 加密	ZIP utilise le chiffrement AES-256
+_压缩	_compressé
+{0} 个	{0}
+© 2026 looomix · 感谢使用 361Zip	© 2026 looomix · Merci d'utiliser 361Zip
+一键智能解压	Extraction intelligente en un clic
+一键智能解压 “{0}”	Extraction intelligente de « {0} »
+一键解压	Extraction en un clic
+上一级 (Backspace)	Dossier parent (Retour arrière)
+下载	Téléchargements
+主目录	Dossier personnel
+从最近记录中移除	Retirer des éléments récents
+任务进行中	Tâche en cours
+使用系统文件管理器查看解压结果	Afficher les fichiers extraits dans le gestionnaire de fichiers
+例如 100；留空表示不分卷	Par exemple 100 ; laissez vide pour un fichier unique
+保存为压缩包	Enregistrer comme archive
+保存到	Enregistrer dans
+保存文件夹不可写，请更换输出位置：{0}	Le dossier d'enregistrement n'est pas accessible en écriture. Choisissez un autre emplacement : {0}
+保存文件夹不存在：{0}，请先创建或更换保存位置。	Le dossier d'enregistrement n'existe pas : {0}. Créez-le ou choisissez un autre emplacement.
+保存设置	Enregistrer les paramètres
+信息	Informations
+信息已复制到剪贴板	Informations copiées dans le presse-papiers
+修改加密压缩包需要正确密码，请重新输入。	Saisissez le bon mot de passe pour modifier cette archive chiffrée.
+修改时间	Modifié
+全选当前列表	Tout sélectionner dans la liste actuelle
+共 {0} 个项目，将被打包为一个压缩文件	{0} éléments seront regroupés dans une archive
+共 {0} 项	{0} éléments au total
+关于 361Zip	À propos de 361Zip
+关闭	Fermer
+关闭提示	Fermer la notification
+兼容各类系统与设备	Compatible avec de nombreux systèmes et appareils
+兼容性最好，随处可见	Meilleure compatibilité, partout
+内置预览 · {0} · 来自 {1}	Aperçu intégré · {0} · depuis {1}
+再次点击确认恢复	Cliquez à nouveau pour confirmer la réinitialisation
+分卷压缩暂不支持跨文件夹或跨磁盘选择，请选择同一文件夹下的项目，或不设置分卷大小。	Les volumes fractionnés ne sont pas pris en charge entre dossiers ou lecteurs. Sélectionnez des éléments du même dossier ou effacez la taille de volume.
+分卷大小请输入 1 ~ 65536 之间的整数（单位 MB）。	La taille de volume doit être un entier entre 1 et 65536 Mo.
+分卷大小（可选，单位 MB）	Taille du volume (facultatif, Mo)
+切换主题	Changer de thème
+切换到浅色模式	Passer en mode clair
+切换到深色模式	Passer en mode sombre
+切换语言	Changer de langue
+删除	Supprimer
+删除压缩包内的项目	Supprimer des éléments dans l'archive
+删除失败	Échec de la suppression
+删除所选压缩包条目	Supprimer les entrées sélectionnées de l'archive
+删除所选条目	Supprimer les éléments sélectionnés
+删除条目	Supprimer l'entrée
+刷新	Actualiser
+加密压缩包验证	Vérification de l'archive chiffrée
+加密条目	Entrées chiffrées
+包含内容	Contenu
+压缩	Compresser
+压缩包	Archive
+压缩包 / 文件信息	Informations sur l'archive / le fichier
+压缩包_	Archive_
+压缩包不存在：{0}	L'archive n'existe pas : {0}
+压缩包中已存在以下同名项目：\n\n	L'archive contient déjà des éléments de même nom :\n\n
+压缩包会直接打开；其他文件或文件夹会进入压缩设置	Les archives s'ouvrent directement ; les autres fichiers ou dossiers passent aux paramètres de compression
+压缩包保存路径	Chemin d'enregistrement de l'archive
+压缩包信息	Informations sur l'archive
+压缩包内路径	Chemin dans l'archive
+压缩包可能已损坏或数据不完整。	L'archive est peut-être corrompue ou incomplète.
+压缩包属性	Propriétés de l'archive
+压缩包条目信息	Informations sur l'entrée d'archive
+压缩后	Compressé
+压缩后大小	Taille compressée
+压缩失败	Échec de la compression
+压缩完成：{0}（{1}，{2} 秒）	Compressé : {0} ({1}, {2} s)
+压缩强度	Niveau de compression
+压缩或打开过的压缩包会出现在这里	Les archives compressées ou ouvertes apparaîtront ici
+压缩所选项目…	Compresser les éléments sélectionnés…
+压缩文件 / 文件夹…	Compresser des fichiers / dossiers…
+压缩文件或文件夹…	Compresser des fichiers ou dossiers…
+压缩方法	Méthode
+压缩格式	Format d'archive
+压缩率	Taux
+压缩率更高，支持分卷	Meilleur taux de compression, prend en charge les volumes fractionnés
+压缩默认值	Valeurs par défaut de compression
+原始大小	Taille d'origine
+取消	Annuler
+取消任务	Annuler la tâche
+取消任务并退出	Annuler la tâche et quitter
+可用 {0} / {1}	{0} libre / {1}
+可选，输入解压密码	Facultatif ; saisissez le mot de passe d'extraction
+同名文件不会被覆盖，自动跳过，已有的其他文件保持不变。	Les fichiers de même nom ne seront pas écrasés et seront ignorés automatiquement ; les autres fichiers existants restent inchangés.
+同时加密文件名（仅 7Z 支持）	Chiffrer aussi les noms de fichiers (7Z uniquement)
+名称	Nom
+后退 (Alt+←)	Précédent (Alt+←)
+否	Non
+图片	Images
+图片预览 · {0} × {1} 像素	Aperçu d'image · {0} × {1} px
+处理期间请勿关闭窗口 · 按 Esc 可取消任务	Ne fermez pas la fenêtre pendant l'opération · appuyez sur Échap pour annuler
+复制信息	Copier les informations
+复制路径	Copier le chemin
+复制邮箱	Copier l'e-mail
+外观	Apparence
+大小	Taille
+安全提示	Avis de sécurité
+完成后打开目标文件夹	Ouvrir le dossier de destination à la fin
+完整路径	Chemin complet
+帮助	Aide
+开始压缩	Démarrer la compression
+开始解压	Démarrer l'extraction
+开源 · 免费 · 纯净的压缩软件	Open source · Gratuit · Archiveur épuré
+开源免费	Open source et gratuit
+开源免费 · 无广告 · 无追踪	Open source · Gratuit · Sans publicité · Sans suivi
+开源许可	Licence open source
+当前压缩包中没有可显示的文件或文件夹。	Aucun fichier ou dossier à afficher dans cette archive.
+待压缩项目	Éléments à compresser
+快速访问	Accès rapide
+恢复默认	Rétablir les valeurs par défaut
+打开	Ouvrir
+打开压缩包	Ouvrir l'archive
+打开压缩包…	Ouvrir une archive…
+打开所在目录	Afficher dans le dossier
+打开文件夹	Ouvrir le dossier
+打开目录	Ouvrir le dossier
+提取到文件夹…	Extraire dans un dossier…
+操作习惯	Comportement
+收起最近记录	Réduire la liste des récents
+文件	Fichier
+文件名	Nom du fichier
+文件大小	Taille du fichier
+文件夹	Dossier
+文件夹 · {0} 项	Dossier · {0} éléments
+新建压缩包	Nouvelle archive
+是	Oui
+是否加密	Chiffré
+显示密码	Afficher le mot de passe
+显示或隐藏密码	Afficher ou masquer le mot de passe
+本地离线处理	Traitement local hors ligne
+极速 · 安全 · 纯净的开源压缩软件	Rapide · Sûr · Archiveur open source épuré
+桌面版	Version pour ordinateur
+浅色	Clair
+测试	Tester
+测试压缩包	Tester l'archive
+测试完成：压缩包完整无损	Test réussi : l'archive est intacte
+浏览…	Parcourir…
+深色	Sombre
+添加	Ajouter
+添加文件到当前压缩包	Ajouter des fichiers à l'archive actuelle
+添加文件到当前压缩包…	Ajouter des fichiers à l'archive actuelle…
+清除筛选	Effacer le filtre
+版本 v{0} · 极速、安全、纯净的开源压缩软件	Version v{0} · Archiveur open source rapide, sûr et épuré
+用系统程序打开	Ouvrir avec un programme système
+界面主题	Thème de l'interface
+留空使用内置 7-Zip 26.06	Laissez vide pour utiliser le 7-Zip 26.06 intégré
+知道了	Compris
+确定	OK
+第三方组件	Composants tiers
+覆盖	Écraser
+覆盖并添加	Écraser et ajouter
+覆盖并解压	Écraser et extraire
+覆盖文件	Écraser le fichier
+覆盖目标文件夹中已存在的同名文件	Écraser les fichiers de même nom existants dans la destination
+解压	Extraire
+解压 “{0}” 到…	Extraire « {0} » vers…
+解压到…	Extraire vers…
+解压到文件夹	Extraire dans un dossier
+解压后大小	Taille extraite
+解压失败	Échec de l'extraction
+解压完成后打开目标文件夹	Ouvrir le dossier de destination après l'extraction
+解压密码（如果压缩包未加密可留空）	Mot de passe d'extraction (laisser vide si l'archive n'est pas chiffrée)
+设备与磁盘	Appareils et lecteurs
+设置	Paramètres
+返回上一级	Remonter d'un niveau
+这个压缩包是空的	Cette archive est vide
+这里空空如也	Ce dossier est vide
+退出 361Zip	Quitter 361Zip
+选择 7z 可执行文件	Choisir l'exécutable 7z
+选择保存位置	Choisir l'emplacement d'enregistrement
+选择文件压缩	Choisir les fichiers à compresser
+选择文件或文件夹开始压缩，或直接打开一个压缩包。\n也可以把文件拖拽到窗口中来。	Choisissez des fichiers ou dossiers à compresser, ou ouvrez directement une archive.\nVous pouvez aussi glisser-déposer des fichiers dans la fenêtre.
+选择界面显示语言，点击即可实时预览；点击“保存设置”后生效并记住选择。	Choisissez la langue de l'interface. Cliquez pour un aperçu en direct ; « Enregistrer les paramètres » l'applique et la mémorise.
+选择要压缩的文件或文件夹	Choisir les fichiers ou dossiers à compresser
+选择解压目标文件夹	Choisir le dossier de destination de l'extraction
+配置目录	Dossier de configuration
+重新输入	Saisir à nouveau
+重试	Réessayer
+隐藏密码	Masquer le mot de passe
+需要密码	Mot de passe requis
+项目主页	Page du projet
+预览	Aperçu
+预览所选文件	Aperçu du fichier sélectionné
+默认压缩强度	Niveau de compression par défaut
+默认压缩格式	Format d'archive par défaut
+ 压缩包	Archive
+ 文件	Fichier
+7-Zip {0} · {1}内核	Moteur 7-Zip {0} · {1}
+7-Zip 操作失败（退出码 {0}）	Échec de l’opération 7-Zip (code {0})
+M月d日	d MMM
+TAR.BZ2 压缩包	Archive TAR.BZ2
+TAR.GZ 压缩包	Archive TAR.GZ
+TAR.XZ 压缩包	Archive TAR.XZ
+TAR.ZST 压缩包	Archive TAR.ZST
+{0}\n\n详细信息：{1}	{0}\n\nDétails : {1}
+{0} 天前	Il y a {0} jours
+仅打包，不压缩	Stocker uniquement, sans compression
+今天 {0}	Aujourd'hui {0}
+体积最小，耗时较长	Taille minimale, plus lent
+全部正常	Tout est normal
+内置	Intégré
+分卷	Volume
+存储	Stocker
+密码错误，请重新输入。	Mot de passe incorrect. Réessayez.
+快速	Rapide
+无	Aucun
+无法打开压缩包	Impossible d’ouvrir l’archive
+昨天 {0}	Hier {0}
+极限	Maximum
+标准	Normal
+正在写入压缩包…	Écriture de l’archive…
+正在分析文件…	Analyse des fichiers…
+正在删除…	Suppression…
+正在压缩…	Compression…
+正在复制…	Copie…
+正在校验数据…	Vérification des données…
+正在添加 {0}（{1}/{2}）	Ajout de {0} ({1}/{2})
+正在解压…	Extraction…
+没有可压缩的项目。	Rien à compresser.
+磁盘空间不足	Espace disque insuffisant
+程序	Programme
+系统	Système
+被另一个程序	utilisé par un autre programme
+视频	Vidéo
+该压缩包已加密，请输入密码。	Cette archive est chiffrée. Saisissez le mot de passe.
+该文件已加密，请输入密码后再提取。	Ce fichier est chiffré. Saisissez le mot de passe avant de l’extraire.
+路径过长	Chemin trop long
+路径过长。请缩短压缩包文件名或解压目标目录层级后重试。	Le chemin est trop long. Raccourcissez-le et réessayez.
+速度与压缩率均衡	Équilibré
+速度快，体积一般	Rapide, taille moyenne
+音频	Audio

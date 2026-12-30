@@ -323,7 +323,8 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         val abs = archive.toAbsolutePath().normalize()
         if (absSources.any { it == abs }) throw ArchiveException("输出文件不能和要压缩的源文件相同。")
         if (absSources.any { Files.isDirectory(it) && abs.startsWith(it) }) {
-            throw ArchiveException("输出文件不能保存在要压缩的文件夹内部：${absSources.first { Files.isDirectory(it) && abs.startsWith(it) }}")
+            val containing = absSources.first { Files.isDirectory(it) && abs.startsWith(it) }
+            throw ArchiveException("输出文件不能保存在要压缩的文件夹内部：$containing")
         }
         if (mixed) {
             fun collisionKey(p: Path): String {
@@ -614,11 +615,12 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             if (fatal && badPaths.size < 5) badPaths.add(p)
         }
         if (badPaths.isNotEmpty()) {
+            val samplePaths = badPaths.joinToString("；")
             issues.add(
                 SafetyIssue(
                     fatal = true,
                     title = "检测到不安全的文件路径",
-                    detail = "压缩包内存在绝对路径、上级目录跳转或非法文件名，可能试图把文件写到目标目录之外。示例：${badPaths.joinToString("；")}"
+                    detail = "压缩包内存在绝对路径、上级目录跳转或非法文件名，可能试图把文件写到目标目录之外。示例：$samplePaths"
                 )
             )
         }

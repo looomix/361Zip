@@ -36,7 +36,7 @@ object FilePickers {
         files: Boolean = true
     ): List<Path> = onEdt {
         val chooser = JFileChooser(startDir?.toFile() ?: Paths.get(System.getProperty("user.home")).toFile())
-        chooser.dialogTitle = title
+        chooser.dialogTitle = I18n.translate(title)
         chooser.isMultiSelectionEnabled = multi
         chooser.fileSelectionMode = when {
             directories && !files -> JFileChooser.DIRECTORIES_ONLY
@@ -52,7 +52,7 @@ object FilePickers {
 
     fun pickSave(parent: Component?, title: String, initial: Path, extension: String): Path? = onEdt {
         val chooser = JFileChooser(initial.parent?.toFile() ?: Paths.get(System.getProperty("user.home")).toFile())
-        chooser.dialogTitle = title
+        chooser.dialogTitle = I18n.translate(title)
         chooser.selectedFile = initial.toFile()
         if (chooser.showSaveDialog(parent) == JFileChooser.APPROVE_OPTION) {
             var target = chooser.selectedFile.toPath()
@@ -70,7 +70,7 @@ object FilePickers {
 
     fun pickDirectory(parent: Component?, title: String, startDir: Path?): Path? = onEdt {
         val chooser = JFileChooser(startDir?.toFile() ?: Paths.get(System.getProperty("user.home")).toFile())
-        chooser.dialogTitle = title
+        chooser.dialogTitle = I18n.translate(title)
         chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
         chooser.isMultiSelectionEnabled = false
         if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.toPath() else null

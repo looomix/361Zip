@@ -92,6 +92,7 @@ class SettingsStore(
         val recent = PathKeys.dedupeRecent(recentRaw.split('\n'), 12)
         return AppSettings(
             theme = theme,
+            language = AppLanguage.fromCode(get("language")) ?: AppLanguage.systemDefault(),
             defaultFormat = format,
             defaultLevel = level,
             customEngine = get("engine").orEmpty(),
@@ -167,6 +168,7 @@ class SettingsStore(
             Files.createDirectories(settingsFile.parent)
             val props = Properties()
             props.setProperty("theme", settings.theme.name)
+            props.setProperty("language", settings.language.code)
             props.setProperty("format", settings.defaultFormat.name)
             props.setProperty("level", settings.defaultLevel.name)
             props.setProperty("engine", settings.customEngine)

@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -215,7 +214,8 @@ fun MenuRow(state: AppState) {
                 Spacer(Modifier.width(5.dp))
                 Text(
                     state.engine?.let { engine ->
-                        if (engine.available) "7-Zip ${engine.version ?: ""} 内核已就绪" else engine.message
+                        val version = engine.version ?: ""
+                        if (engine.available) "7-Zip $version 内核已就绪" else engine.message
                     } ?: "正在检测 7-Zip 内核…",
                     color = colors.textMuted,
                     fontSize = 11.sp
@@ -410,7 +410,8 @@ fun Toolbar(state: AppState) {
             Spacer(Modifier.height(2.dp))
             Text(
                 state.engine?.let { engine ->
-                    if (engine.available) "7-Zip ${engine.version ?: "未知版本"} · 本地离线处理" else "7-Zip 内核未就绪"
+                    val version = engine.version ?: "未知版本"
+                    if (engine.available) "7-Zip $version · 本地离线处理" else "7-Zip 内核未就绪"
                 } ?: "正在检测 7-Zip 内核…",
                 color = colors.textMuted,
                 fontSize = 11.sp

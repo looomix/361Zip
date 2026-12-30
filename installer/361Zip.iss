@@ -41,40 +41,131 @@ CloseApplications=yes
 RestartApplications=no
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
+ShowLanguageDialog=yes
 OutputDir=..\build\installer
 OutputBaseFilename=361Zip-{#AppVersion}-windows-x64-setup
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
+Name: "chinesetraditional"; MessagesFile: "Languages\ChineseTraditional.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
+
+[CustomMessages]
+chinesesimplified.TaskDesktopIcon=创建桌面快捷方式
+chinesesimplified.TaskOpenWith=将 361Zip 设为所有支持压缩格式的默认打开方式（推荐）
+chinesesimplified.AdditionalOptions=附加选项：
+chinesesimplified.UninstallShortcut=卸载 361Zip
+chinesesimplified.LaunchAfterInstall=立即启动 361Zip
+chinesesimplified.ArchiveProgDesc=361Zip 压缩包
+chinesesimplified.OpenWith361Zip=使用 361Zip 打开
+chinesesimplified.AppDescription=开源免费无广告的压缩解压软件
+chinesetraditional.TaskDesktopIcon=建立桌面捷徑
+chinesetraditional.TaskOpenWith=將 361Zip 設為所有支援壓縮格式的預設開啟方式（推薦）
+chinesetraditional.AdditionalOptions=附加選項：
+chinesetraditional.UninstallShortcut=解除安裝 361Zip
+chinesetraditional.LaunchAfterInstall=立即啟動 361Zip
+chinesetraditional.ArchiveProgDesc=361Zip 壓縮檔
+chinesetraditional.OpenWith361Zip=使用 361Zip 開啟
+chinesetraditional.AppDescription=開源免費無廣告的壓縮解壓軟體
+english.TaskDesktopIcon=Create a desktop shortcut
+english.TaskOpenWith=Set 361Zip as the default app for all supported archive formats (recommended)
+english.AdditionalOptions=Additional options:
+english.UninstallShortcut=Uninstall 361Zip
+english.LaunchAfterInstall=Launch 361Zip now
+english.ArchiveProgDesc=361Zip Archive
+english.OpenWith361Zip=Open with 361Zip
+english.AppDescription=Free, open-source, ad-free archiver
+korean.TaskDesktopIcon=바탕 화면 바로 가기 만들기
+korean.TaskOpenWith=지원되는 모든 압축 형식의 기본 앱으로 361Zip 설정(권장)
+korean.AdditionalOptions=추가 옵션:
+korean.UninstallShortcut=361Zip 제거
+korean.LaunchAfterInstall=지금 361Zip 실행
+korean.ArchiveProgDesc=361Zip 압축 파일
+korean.OpenWith361Zip=361Zip로 열기
+korean.AppDescription=무료 오픈 소스 광고 없는 압축 프로그램
+japanese.TaskDesktopIcon=デスクトップにショートカットを作成
+japanese.TaskOpenWith=対応するすべての圧縮形式の既定のアプリとして 361Zip を設定（推奨）
+japanese.AdditionalOptions=追加オプション：
+japanese.UninstallShortcut=361Zip のアンインストール
+japanese.LaunchAfterInstall=すぐに 361Zip を起動
+japanese.ArchiveProgDesc=361Zip 圧縮ファイル
+japanese.OpenWith361Zip=361Zip で開く
+japanese.AppDescription=無料・オープンソース・広告なしの圧縮解凍ソフト
+russian.TaskDesktopIcon=Создать ярлык на рабочем столе
+russian.TaskOpenWith=Сделать 361Zip приложением по умолчанию для всех поддерживаемых форматов архивов (рекомендуется)
+russian.AdditionalOptions=Дополнительные параметры:
+russian.UninstallShortcut=Удалить 361Zip
+russian.LaunchAfterInstall=Запустить 361Zip сейчас
+russian.ArchiveProgDesc=Архив 361Zip
+russian.OpenWith361Zip=Открыть с помощью 361Zip
+russian.AppDescription=Бесплатный открытый архиватор без рекламы
+german.TaskDesktopIcon=Desktop-Verknüpfung erstellen
+german.TaskOpenWith=361Zip als Standard-App für alle unterstützten Archivformate festlegen (empfohlen)
+german.AdditionalOptions=Zusätzliche Optionen:
+german.UninstallShortcut=361Zip deinstallieren
+german.LaunchAfterInstall=361Zip jetzt starten
+german.ArchiveProgDesc=361Zip-Archiv
+german.OpenWith361Zip=Mit 361Zip öffnen
+german.AppDescription=Kostenloses Open-Source-Archivprogramm ohne Werbung
+french.TaskDesktopIcon=Créer un raccourci sur le Bureau
+french.TaskOpenWith=Définir 361Zip comme application par défaut pour tous les formats d’archive pris en charge (recommandé)
+french.AdditionalOptions=Options supplémentaires :
+french.UninstallShortcut=Désinstaller 361Zip
+french.LaunchAfterInstall=Lancer 361Zip maintenant
+french.ArchiveProgDesc=Archive 361Zip
+french.OpenWith361Zip=Ouvrir avec 361Zip
+french.AppDescription=Archiveur libre, gratuit et sans publicité
+spanish.TaskDesktopIcon=Crear un acceso directo en el escritorio
+spanish.TaskOpenWith=Establecer 361Zip como aplicación predeterminada para todos los formatos de archivo compatibles (recomendado)
+spanish.AdditionalOptions=Opciones adicionales:
+spanish.UninstallShortcut=Desinstalar 361Zip
+spanish.LaunchAfterInstall=Iniciar 361Zip ahora
+spanish.ArchiveProgDesc=Archivo 361Zip
+spanish.OpenWith361Zip=Abrir con 361Zip
+spanish.AppDescription=Compresor gratuito, de código abierto y sin anuncios
+arabic.TaskDesktopIcon=إنشاء اختصار على سطح المكتب
+arabic.TaskOpenWith=تعيين 361Zip كتطبيق افتراضي لجميع صيغ الأرشيف المدعومة (مستحسن)
+arabic.AdditionalOptions=خيارات إضافية:
+arabic.UninstallShortcut=إلغاء تثبيت 361Zip
+arabic.LaunchAfterInstall=تشغيل 361Zip الآن
+arabic.ArchiveProgDesc=أرشيف 361Zip
+arabic.OpenWith361Zip=فتح باستخدام 361Zip
+arabic.AppDescription=برنامج أرشفة مجاني مفتوح المصدر وخالٍ من الإعلانات
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项："
-Name: "openwith"; Description: "将 361Zip 设为所有支持压缩格式的默认打开方式（推荐）"; GroupDescription: "附加选项："
+Name: "desktopicon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm:AdditionalOptions}"
+Name: "openwith"; Description: "{cm:TaskOpenWith}"; GroupDescription: "{cm:AdditionalOptions}"
 
 [Files]
 Source: "..\build\compose\binaries\main\app\361Zip\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\361Zip"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"
-Name: "{group}\卸载 361Zip"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallShortcut}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\361Zip"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Registry]
 ; Per-user ProgID and Windows "Default apps" capability registration.
-Root: HKA; Subkey: "Software\Classes\361Zip.Archive"; ValueType: string; ValueName: ""; ValueData: "361Zip 压缩包"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\361Zip.Archive"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveProgDesc}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\361Zip.Archive\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
-Root: HKA; Subkey: "Software\Classes\361Zip.Archive\shell\open"; ValueType: string; ValueName: ""; ValueData: "使用 361Zip 打开"
+Root: HKA; Subkey: "Software\Classes\361Zip.Archive\shell\open"; ValueType: string; ValueName: ""; ValueData: "{cm:OpenWith361Zip}"
 Root: HKA; Subkey: "Software\Classes\361Zip.Archive\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
 
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "361Zip"; ValueData: "Software\361Zip\Capabilities"; Flags: uninsdeletevalue; Tasks: openwith
 Root: HKA; Subkey: "Software\361Zip"; ValueType: string; ValueName: "AssociationInstalled"; ValueData: "1"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "361Zip"; Tasks: openwith
-Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "开源免费无广告的压缩解压软件"; Tasks: openwith
+Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:AppDescription}"; Tasks: openwith
 Root: HKA; Subkey: "Software\361Zip\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExeName},0"; Tasks: openwith
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Description: "立即启动 361Zip"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
@@ -218,3 +309,4 @@ begin
   RestoreArchiveAssociations();
   Result := True;
 end;
+
