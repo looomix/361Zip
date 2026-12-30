@@ -9,6 +9,7 @@ import com.looomix.zip361.core.EngineStatus
 import com.looomix.zip361.core.ErrorAdvice
 import com.looomix.zip361.core.Formats
 import com.looomix.zip361.core.I18n
+import com.looomix.zip361.core.Platform
 import com.looomix.zip361.core.RelativeTime
 import java.nio.file.Files
 import java.nio.file.Path
@@ -19,6 +20,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class LogicAuditTest {
 
@@ -36,23 +39,27 @@ class LogicAuditTest {
         val svc = ArchiveService { bin }
         val tmp = Files.createTempDirectory("361zip-audit-wildcard-")
         try {
-            val star = tmp.resolve("a*.txt").also { it.writeText("star-only") }
-            val other = tmp.resolve("ab.txt").also { it.writeText("other-only") }
-            val starDir = tmp.resolve("dir*").also { it.createDirectories() }
-            starDir.resolve("inside.txt").writeText("inside")
-            val otherDir = tmp.resolve("dirx").also { it.createDirectories() }
-            otherDir.resolve("keep.txt").writeText("keep")
+            // Build a ZIP containing literal * names in its entry paths. This works on Windows too,
+            // where the filesystem itself does not allow such characters in real file names.
             val archive = tmp.resolve("literal.zip")
-            svc.compress(
-                archive,
-                listOf(star, other, starDir, otherDir),
-                CompressionOptions(ArchiveFormat.ZIP, CompressionLevel.FAST)
-            )
+            ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
+                for ((entryName, content) in listOf(
+                    "a*.txt" to "star-only",
+                    "ab.txt" to "other-only",
+                    "dir*/" to "",
+                    "dir*/inside.txt" to "inside",
+                    "dirx/keep.txt" to "keep"
+                )) {
+                    zip.putNextEntry(ZipEntry(entryName))
+                    if (content.isNotEmpty()) zip.write(content.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+            }
             val listing = svc.list(archive)
             val paths = listing.entries.map { it.path }
-            assertTrue("a*.txt" in paths, "字面量含 * 的文件名应被原样加入压缩包: $paths")
+            assertTrue("a*.txt" in paths, "字面量含 * 的条目应被原样列出: $paths")
             assertTrue("ab.txt" in paths)
-            assertTrue("dir*" in paths)
+            assertTrue("dir*" in paths, "目录条目应原样列出: $paths")
             assertTrue("dirx/keep.txt" in paths)
 
             val starEntry = listing.entries.first { it.path == "a*.txt" }
@@ -61,23 +68,44 @@ class LogicAuditTest {
             svc.extractEntryToFile(archive, starEntry, out)
             assertEquals("star-only", Files.readString(out), "单条提取不应把 a*.txt 当作通配符同时提取 ab.txt")
 
-            // Archive paths containing * or ? must also be opened literally (no multi-archive wildcard match).
-            val wildcardArchive = tmp.resolve("lit*.zip")
-            Files.copy(archive, wildcardArchive)
-            Files.copy(archive, tmp.resolve("litX.zip"))
-            val wildcardListing = svc.list(wildcardArchive)
-            assertTrue(wildcardListing.entries.any { it.path == "a*.txt" })
-            val extracted = tmp.resolve("wildcard-out")
-            svc.extract(wildcardArchive, extracted, overwrite = true)
-            assertTrue(Files.exists(extracted.resolve("a*.txt")))
-            assertTrue(svc.test(wildcardArchive).ok)
-
             val dirEntry = listing.entries.first { it.path == "dir*" }
             svc.deleteEntries(archive, listOf(dirEntry, starEntry))
             val after = svc.list(archive).entries.map { it.path }
             assertFalse(after.any { it == "a*.txt" || it.startsWith("dir*") }, "应仅删除字面量目标: $after")
             assertTrue("ab.txt" in after)
             assertTrue("dirx/keep.txt" in after)
+            assertTrue(svc.test(archive).ok)
+
+            if (Platform.isWindows) return
+            // On POSIX filesystems we can also exercise creating, compressing, opening and extracting
+            // real files whose own names contain wildcard characters.
+            val star = tmp.resolve("a*.txt").also { it.writeText("star-only") }
+            val other = tmp.resolve("ab.txt").also { it.writeText("other-only") }
+            val starDir = tmp.resolve("dir*").also { it.createDirectories() }
+            starDir.resolve("inside.txt").writeText("inside")
+            val otherDir = tmp.resolve("dirx").also { it.createDirectories() }
+            otherDir.resolve("keep.txt").writeText("keep")
+            val compressed = tmp.resolve("compressed.zip")
+            svc.compress(
+                compressed,
+                listOf(star, other, starDir, otherDir),
+                CompressionOptions(ArchiveFormat.ZIP, CompressionLevel.FAST)
+            )
+            val compressedPaths = svc.list(compressed).entries.map { it.path }
+            assertTrue("a*.txt" in compressedPaths, "字面量含 * 的文件名应被原样加入压缩包: $compressedPaths")
+            assertTrue("dir*" in compressedPaths)
+            assertTrue(svc.extractEntryBytes(compressed, svc.list(compressed).entries.first { it.path == "a*.txt" }).contentEquals("star-only".toByteArray()))
+
+            // Archive paths containing * or ? must also be opened literally (no multi-archive wildcard match).
+            val wildcardArchive = tmp.resolve("lit*.zip")
+            Files.copy(compressed, wildcardArchive)
+            Files.copy(compressed, tmp.resolve("litX.zip"))
+            val wildcardListing = svc.list(wildcardArchive)
+            assertTrue(wildcardListing.entries.any { it.path == "a*.txt" })
+            val extracted = tmp.resolve("wildcard-out")
+            svc.extract(wildcardArchive, extracted, overwrite = true)
+            assertTrue(Files.exists(extracted.resolve("a*.txt")))
+            assertTrue(svc.test(wildcardArchive).ok)
         } finally {
             tmp.toFile().deleteRecursively()
         }
