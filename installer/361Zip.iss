@@ -298,10 +298,41 @@ begin
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
 end;
 
+function AppLanguageCode(): String;
+begin
+  if ActiveLanguage = 'chinesesimplified' then Result := 'zh_CN'
+  else if ActiveLanguage = 'chinesetraditional' then Result := 'zh_TW'
+  else if ActiveLanguage = 'english' then Result := 'en'
+  else if ActiveLanguage = 'korean' then Result := 'ko'
+  else if ActiveLanguage = 'japanese' then Result := 'ja'
+  else if ActiveLanguage = 'russian' then Result := 'ru'
+  else if ActiveLanguage = 'german' then Result := 'de'
+  else if ActiveLanguage = 'french' then Result := 'fr'
+  else if ActiveLanguage = 'spanish' then Result := 'es'
+  else if ActiveLanguage = 'arabic' then Result := 'ar'
+  else Result := 'en';
+end;
+
+procedure WriteInitialLanguagePreference();
+var
+  SettingsDir, SettingsFile: String;
+begin
+  SettingsDir := ExpandConstant('{localappdata}\361Zip');
+  SettingsFile := SettingsDir + '\settings.properties';
+  // Preserve the user's existing choice on upgrades; only seed the language chosen on first install.
+  if FileExists(SettingsFile) then Exit;
+  if not ForceDirectories(SettingsDir) then Exit;
+  SaveStringToFile(SettingsFile, 'language=' + AppLanguageCode() + #13#10, False);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('openwith') then
-    ApplyArchiveAssociations();
+  if CurStep = ssPostInstall then
+  begin
+    WriteInitialLanguagePreference();
+    if WizardIsTaskSelected('openwith') then
+      ApplyArchiveAssociations();
+  end;
 end;
 
 function InitializeUninstall(): Boolean;

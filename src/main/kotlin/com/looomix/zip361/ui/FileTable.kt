@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerIcon
 import com.looomix.zip361.core.Formats
+import com.looomix.zip361.core.I18n
 import com.looomix.zip361.core.Location
 import com.looomix.zip361.core.RelativeTime
 import com.looomix.zip361.core.SortField
@@ -125,7 +126,7 @@ private fun BreadcrumbPath(state: AppState, onEditRequest: () -> Unit) {
 
         @Composable
         fun crumb(label: String, current: Boolean, onClick: (() -> Unit)? = null) {
-            Text(
+            RawText(
                 text = label,
                 color = if (current) colors.textPrimary else colors.textSecondary,
                 fontSize = 12.5.sp,
@@ -543,8 +544,8 @@ private fun FileRow(
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 FileTypeBadge(item.kind, 26.dp)
                 Spacer(Modifier.width(9.dp))
-                AppTooltip(item.name, Modifier.weight(1f)) {
-                    Text(
+                AppTooltip(item.name, Modifier.weight(1f), localized = false) {
+                    RawText(
                         text = item.name,
                         color = colors.textPrimary,
                         fontSize = 12.5.sp,
@@ -581,8 +582,8 @@ private fun FileRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.width(state.settings.colTypeWidth.dp).padding(start = 2.dp, end = 6.dp)
             )
-            AppTooltip(RelativeTime.full(item.modified)) {
-                Text(
+            AppTooltip(RelativeTime.full(item.modified), localized = false) {
+                RawText(
                     text = RelativeTime.format(item.modified),
                     color = colors.textMuted,
                     fontSize = 11.5.sp,
@@ -696,7 +697,12 @@ private fun EmptyState(state: AppState) {
                 Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(32.dp))
             }
             Spacer(Modifier.height(14.dp))
-            Text("没有找到匹配 “$query” 的项目", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            RawText(
+                I18n.translate("没有找到匹配 “{0}” 的项目").replace("{0}", query),
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
             Spacer(Modifier.height(6.dp))
             Text("试试其他关键词，或清除筛选条件查看全部内容。", color = colors.textSecondary, fontSize = 12.5.sp)
             Spacer(Modifier.height(14.dp))
@@ -742,20 +748,22 @@ private fun StatusBar(state: AppState) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Build the status line from already-localized parts; file names stay verbatim.
         val parts = ArrayList<String>()
-        parts += "共 ${state.items.size} 项"
-        if (state.filter.isNotBlank()) parts += "筛选出 ${state.visibleItems.size} 项"
+        parts += I18n.translate("共 ${state.items.size} 项")
+        if (state.filter.isNotBlank()) parts += I18n.translate("筛选出 ${state.visibleItems.size} 项")
         val selectedCount = state.selectedItems.size
         if (selectedCount > 1) {
-            parts += "已选 $selectedCount 项"
+            parts += I18n.translate("已选 $selectedCount 项")
         } else if (selected != null) {
-            parts += if (selected.isDirectory) "已选：${selected.name}" else "已选：${selected.name}（${Formats.formatSize(selected.size)}）"
+            parts += if (selected.isDirectory) I18n.translate("已选：${selected.name}")
+            else I18n.translate("已选：${selected.name}（${Formats.formatSize(selected.size)}）")
         } else if (!state.isArchiveView) {
-            state.archiveTarget?.let { parts += "将作用于：${it.fileName}" }
+            state.archiveTarget?.let { parts += I18n.translate("将作用于：${it.fileName}") }
         }
         val statusText = parts.joinToString("  ·  ")
-        AppTooltip(statusText, Modifier.weight(1f)) {
-            Text(
+        AppTooltip(statusText, Modifier.weight(1f), localized = false) {
+            RawText(
                 text = statusText,
                 color = colors.textSecondary,
                 fontSize = 11.sp,
@@ -766,15 +774,15 @@ private fun StatusBar(state: AppState) {
         }
         if (state.isArchiveView && listing != null) {
             val info = buildString {
-                append(listing.formatLabel)
-                append("  ·  解压后 ")
+                append(I18n.translate(listing.formatLabel))
+                append(I18n.translate("  ·  解压后 "))
                 append(Formats.formatSize(listing.totalSize))
                 if (listing.totalPacked > 0) {
-                    append("  ·  压缩率 ")
+                    append(I18n.translate("  ·  压缩率 "))
                     append(Formats.compressRatio(listing.totalSize, listing.totalPacked))
                 }
             }
-            Text(info, color = colors.textMuted, fontSize = 11.sp, maxLines = 1)
+            RawText(info, color = colors.textMuted, fontSize = 11.sp, maxLines = 1)
             Spacer(Modifier.width(12.dp))
         }
         Box(
@@ -782,8 +790,8 @@ private fun StatusBar(state: AppState) {
                 .background(if (state.engine?.available == true) colors.success else colors.warning)
         )
         Spacer(Modifier.width(5.dp))
-        Text(
-            text = state.engine?.message ?: "正在检测 7-Zip 内核…",
+        RawText(
+            text = state.engine?.localizedMessage() ?: I18n.translate("正在检测 7-Zip 内核…"),
             color = colors.textSecondary,
             fontSize = 11.sp,
             maxLines = 1

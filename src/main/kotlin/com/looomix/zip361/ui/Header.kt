@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerIcon
 import com.looomix.zip361.core.FilePickers
+import com.looomix.zip361.core.I18n
 import com.looomix.zip361.core.ThemeMode
 
 @Composable
@@ -212,11 +213,12 @@ fun MenuRow(state: AppState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(if (state.engine?.available == true) colors.success else colors.warning))
                 Spacer(Modifier.width(5.dp))
-                Text(
-                    state.engine?.let { engine ->
-                        val version = engine.version ?: ""
-                        if (engine.available) "7-Zip $version 内核已就绪" else engine.message
-                    } ?: "正在检测 7-Zip 内核…",
+                val engineText = state.engine?.let { engine ->
+                    if (engine.available) I18n.translate("7-Zip ${engine.version ?: ""} 内核已就绪")
+                    else engine.localizedMessage()
+                } ?: I18n.translate("正在检测 7-Zip 内核…")
+                RawText(
+                    engineText,
                     color = colors.textMuted,
                     fontSize = 11.sp
                 )
@@ -408,11 +410,16 @@ fun Toolbar(state: AppState) {
                 Text("桌面版", color = colors.textMuted, fontSize = 11.sp)
             }
             Spacer(Modifier.height(2.dp))
-            Text(
-                state.engine?.let { engine ->
-                    val version = engine.version ?: "未知版本"
-                    if (engine.available) "7-Zip $version · 本地离线处理" else "7-Zip 内核未就绪"
-                } ?: "正在检测 7-Zip 内核…",
+            val engineLine = state.engine?.let { engine ->
+                if (engine.available) {
+                    val version = engine.version ?: I18n.translate("未知版本")
+                    I18n.translate("7-Zip $version · 本地离线处理")
+                } else {
+                    I18n.translate("7-Zip 内核未就绪")
+                }
+            } ?: I18n.translate("正在检测 7-Zip 内核…")
+            RawText(
+                engineLine,
                 color = colors.textMuted,
                 fontSize = 11.sp
             )
@@ -433,6 +440,7 @@ fun Toolbar(state: AppState) {
             icon = Icons.Rounded.Settings,
             contentDescription = "设置",
             onClick = { state.showSettings() },
+            enabled = !state.isBusy,
             tint = colors.textSecondary,
             size = 36.dp,
             iconSize = 19.dp

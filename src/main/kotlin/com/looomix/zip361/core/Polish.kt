@@ -119,7 +119,13 @@ object ErrorAdvice {
             else -> null
         }
         val detail = text.take(500)
-        return if (advice != null) "$advice\n\n详细信息：$detail" else detail.ifBlank { "操作失败，但内核未返回更多信息。" }
+        val localizedAdvice = advice?.let { I18n.translate(it) }
+        return when {
+            localizedAdvice != null && detail.isNotEmpty() ->
+                "$localizedAdvice\n\n${I18n.translate("详细信息：")}$detail"
+            localizedAdvice != null -> localizedAdvice
+            else -> detail.ifBlank { I18n.translate("操作失败，但内核未返回更多信息。") }
+        }
     }
 }
 
@@ -136,20 +142,29 @@ object SearchQuery {
 
 object RelativeTime {
     private val timeFormat = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-    private val monthDayFormat = java.time.format.DateTimeFormatter.ofPattern("M月d日")
     private val yearDateFormat = java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d")
+    private val monthDayCache = java.util.concurrent.ConcurrentHashMap<String, java.time.format.DateTimeFormatter>()
+
+    private fun monthDayFormat(language: AppLanguage): java.time.format.DateTimeFormatter {
+        val pattern = I18n.translate("M月d日", language)
+        val key = language.code + "\u0000" + pattern
+        return monthDayCache.computeIfAbsent(key) {
+            java.time.format.DateTimeFormatter.ofPattern(pattern, language.locale)
+        }
+    }
 
     fun format(millis: Long?, now: Long = System.currentTimeMillis()): String {
         if (millis == null || millis <= 0) return "—"
+        val language = I18n.current
         val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
         val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
         val days = ChronoUnit.DAYS.between(date, today)
         val time = timeFormat.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
         return when {
-            days == 0L -> "今天 $time"
-            days == 1L -> "昨天 $time"
-            days in 2..6 -> "${days} 天前"
-            date.year == today.year -> monthDayFormat.format(date)
+            days == 0L -> I18n.translate("今天 $time", language)
+            days == 1L -> I18n.translate("昨天 $time", language)
+            days in 2..6 -> I18n.translate("${days} 天前", language)
+            date.year == today.year -> monthDayFormat(language).format(date)
             else -> yearDateFormat.format(date)
         }
     }

@@ -103,7 +103,12 @@ val LocalTextInputFocusTracker = staticCompositionLocalOf<TextInputFocusTracker?
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AppTooltip(text: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun AppTooltip(
+    text: String,
+    modifier: Modifier = Modifier,
+    localized: Boolean = true,
+    content: @Composable () -> Unit
+) {
     if (text.isBlank()) {
         content()
         return
@@ -119,7 +124,11 @@ fun AppTooltip(text: String, modifier: Modifier = Modifier, content: @Composable
                     .background(colors.textPrimary.copy(alpha = 0.95f))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Text(text, color = colors.surface, fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                if (localized) {
+                    Text(text, color = colors.surface, fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                } else {
+                    RawText(text, color = colors.surface, fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     ) {

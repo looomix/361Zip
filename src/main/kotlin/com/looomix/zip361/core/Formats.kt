@@ -14,7 +14,7 @@ object Formats {
 
     /** For multi-volume names such as "backup.7z.001", returns "backup.7z"; others are unchanged. */
     private fun withoutVolumeSuffix(name: String): String {
-        if (!volumeSuffix.containsMatchIn(name.lowercase())) return name
+        if (!volumeSuffix.containsMatchIn(name.lowercase(Locale.ROOT))) return name
         val dot = name.lastIndexOf('.')
         return if (dot > 0) name.substring(0, dot) else name
     }
@@ -53,11 +53,11 @@ object Formats {
     fun extensionOf(name: String): String {
         val clean = name.trimEnd('/')
         val lastDot = clean.lastIndexOf('.')
-        return if (lastDot > 0 && lastDot < clean.length - 1) clean.substring(lastDot + 1).lowercase() else ""
+        return if (lastDot > 0 && lastDot < clean.length - 1) clean.substring(lastDot + 1).lowercase(Locale.ROOT) else ""
     }
 
     fun isArchiveName(name: String): Boolean {
-        val lower = name.lowercase()
+        val lower = name.lowercase(Locale.ROOT)
         if (lower.endsWith(".tar.gz") || lower.endsWith(".tar.bz2") || lower.endsWith(".tar.xz") || lower.endsWith(".tar.zst")) return true
         return extensionOf(lower) in archiveExtensions
     }
@@ -81,35 +81,35 @@ object Formats {
         if (isDirectory) return "文件夹"
         if (isArchiveName(name)) {
             val base = withoutVolumeSuffix(name)
-            val lower = base.lowercase()
+            val lower = base.lowercase(Locale.ROOT)
             return when {
                 lower.endsWith(".tar.gz") -> "TAR.GZ 压缩包"
                 lower.endsWith(".tar.bz2") -> "TAR.BZ2 压缩包"
                 lower.endsWith(".tar.xz") -> "TAR.XZ 压缩包"
                 lower.endsWith(".tar.zst") -> "TAR.ZST 压缩包"
-                else -> extensionOf(base).uppercase().ifBlank { "分卷" } + " 压缩包"
+                else -> extensionOf(base).uppercase(Locale.ROOT).ifBlank { "分卷" } + " 压缩包"
             }
         }
         val ext = extensionOf(name)
         if (ext.isBlank()) return "文件"
-        return ext.uppercase() + " 文件"
+        return ext.uppercase(Locale.ROOT) + " 文件"
     }
 
     fun formatLabelForArchive(path: Path): String {
         val raw = path.fileName?.toString() ?: return "压缩包"
-        val name = withoutVolumeSuffix(raw).lowercase()
+        val name = withoutVolumeSuffix(raw).lowercase(Locale.ROOT)
         return when {
             name.endsWith(".tar.gz") -> "TAR.GZ"
             name.endsWith(".tar.bz2") -> "TAR.BZ2"
             name.endsWith(".tar.xz") -> "TAR.XZ"
             name.endsWith(".tar.zst") -> "TAR.ZST"
-            else -> extensionOf(name).uppercase().ifBlank { "分卷" }
+            else -> extensionOf(name).uppercase(Locale.ROOT).ifBlank { "分卷" }
         }
     }
 
     fun stripArchiveExtension(name: String): String {
         val base = withoutVolumeSuffix(name)
-        val lower = base.lowercase()
+        val lower = base.lowercase(Locale.ROOT)
         val doubles = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst")
         for (d in doubles) if (lower.endsWith(d)) return base.dropLast(d.length)
         val dot = base.lastIndexOf('.')

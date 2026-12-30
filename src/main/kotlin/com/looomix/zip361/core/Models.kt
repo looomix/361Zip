@@ -2,14 +2,14 @@ package com.looomix.zip361.core
 
 import java.nio.file.Path
 
-enum class ThemeMode(val label: String) {
-    LIGHT("浅色"),
-    DARK("深色")
+enum class ThemeMode {
+    LIGHT,
+    DARK
 }
 
-enum class ArchiveFormat(val label: String, val ext: String) {
-    ZIP("ZIP", "zip"),
-    SEVEN_ZIP("7Z", "7z")
+enum class ArchiveFormat(val ext: String) {
+    ZIP("zip"),
+    SEVEN_ZIP("7z")
 }
 
 enum class CompressionLevel(val label: String, val mx: Int, val hint: String) {
@@ -50,7 +50,15 @@ data class EngineStatus(
     val version: String?,
     val source: String,
     val message: String
-)
+) {
+    /** Fully localized engine status text; the engine's source label is translated before interpolation. */
+    fun localizedMessage(): String = if (available) {
+        val localizedSource = I18n.translate(source)
+        I18n.translate("7-Zip ${version ?: ""} · ${localizedSource}内核")
+    } else {
+        I18n.translate(message)
+    }
+}
 
 data class SafetyIssue(val fatal: Boolean, val title: String, val detail: String)
 
@@ -115,25 +123,25 @@ sealed interface Location {
     data class Archive(val archive: Path, val innerDir: String = "") : Location
 }
 
-enum class SortField(val label: String) {
-    NAME("名称"),
-    SIZE("大小"),
-    TYPE("类型"),
-    DATE("修改时间")
+enum class SortField {
+    NAME,
+    SIZE,
+    TYPE,
+    DATE
 }
 
 data class SortSpec(val field: SortField = SortField.NAME, val ascending: Boolean = true)
 
-enum class FileKind(val label: String) {
-    FOLDER("文件夹"),
-    ARCHIVE("压缩包"),
-    IMAGE("图片"),
-    VIDEO("视频"),
-    AUDIO("音频"),
-    DOCUMENT("文档"),
-    CODE("代码"),
-    EXECUTABLE("程序"),
-    GENERIC("文件")
+enum class FileKind {
+    FOLDER,
+    ARCHIVE,
+    IMAGE,
+    VIDEO,
+    AUDIO,
+    DOCUMENT,
+    CODE,
+    EXECUTABLE,
+    GENERIC
 }
 
 data class UiItem(

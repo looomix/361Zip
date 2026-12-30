@@ -93,6 +93,7 @@ import com.looomix.zip361.core.AppLanguage
 import com.looomix.zip361.core.AppSettings
 import com.looomix.zip361.core.I18n
 import com.looomix.zip361.core.ArchiveFormat
+import java.util.Locale
 import com.looomix.zip361.core.CompressionLevel
 import com.looomix.zip361.core.FilePickers
 import com.looomix.zip361.core.Formats
@@ -167,6 +168,8 @@ private fun DialogOverlay(onDismiss: (() -> Unit)?, content: @Composable () -> U
 private fun DialogFrame(
     title: String,
     subtitle: String? = null,
+    rawTitle: Boolean = false,
+    rawSubtitle: Boolean = false,
     icon: ImageVector = Icons.Rounded.Info,
     gradient: Pair<Color, Color> = LocalAppColors.current.primary to LocalAppColors.current.primaryDeep,
     width: Dp = 500.dp,
@@ -200,10 +203,18 @@ private fun DialogFrame(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (rawTitle) {
+                        RawText(title, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text(title, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     if (!subtitle.isNullOrBlank()) {
                         Spacer(Modifier.height(2.dp))
-                        Text(subtitle, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (rawSubtitle) {
+                            RawText(subtitle, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            Text(subtitle, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 if (onClose != null) {
@@ -263,7 +274,7 @@ private fun AlertContent(state: AppState, d: AppDialog.Alert) {
             GradientButton("知道了", onClick = { state.closeDialog() }, icon = Icons.Rounded.Check)
         }
     ) {
-        Text(d.message, color = colors.textPrimary, fontSize = 13.5.sp, lineHeight = 21.sp)
+        RawText(d.message, color = colors.textPrimary, fontSize = 13.5.sp, lineHeight = 21.sp)
         if (!d.details.isNullOrBlank()) {
             Spacer(Modifier.height(12.dp))
             Box(
@@ -276,7 +287,7 @@ private fun AlertContent(state: AppState, d: AppDialog.Alert) {
                     .verticalScroll(rememberScrollState())
                     .padding(12.dp)
             ) {
-                Text(d.details, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 19.sp, fontFamily = FontFamily.Monospace)
+                RawText(d.details, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 19.sp, fontFamily = FontFamily.Monospace)
             }
         }
     }
@@ -314,7 +325,7 @@ private fun ConfirmContent(state: AppState, d: AppDialog.Confirm) {
             )
         }
     ) {
-        Text(d.message, color = colors.textPrimary, fontSize = 13.5.sp, lineHeight = 22.sp)
+        RawText(d.message, color = colors.textPrimary, fontSize = 13.5.sp, lineHeight = 22.sp)
     }
 }
 
@@ -438,7 +449,7 @@ private fun CompressContent(state: AppState, d: AppDialog.Compress) {
     var formError by remember(d) { mutableStateOf<String?>(null) }
 
     fun swapExtension(current: String, newFormat: ArchiveFormat): String {
-        val lower = current.lowercase()
+        val lower = current.lowercase(Locale.ROOT)
         return when {
             lower.endsWith(".zip") || lower.endsWith(".7z") -> current.substringBeforeLast('.') + "." + newFormat.ext
             current.isBlank() -> "archive." + newFormat.ext
@@ -507,7 +518,7 @@ private fun CompressContent(state: AppState, d: AppDialog.Compress) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("待压缩项目", color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    Text(sourceNames, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    RawText(sourceNames, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -679,6 +690,10 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
     var formError by remember(d) { mutableStateOf<String?>(null) }
     var conflicts by remember(d) { mutableStateOf<Int?>(null) }
 
+    DisposableEffect(d) {
+        onDispose { state.cancelConflictCheck() }
+    }
+
     fun validateDestination(): Pair<Path?, String?> {
         val raw = dest.trim()
         if (raw.isEmpty()) return null to "请选择有效的解压目标文件夹。"
@@ -688,6 +703,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
     }
 
     LaunchedEffect(dest, password, overwrite, d.archive) {
+        state.cancelConflictCheck()
         if (!overwrite) {
             conflicts = 0
         } else {
@@ -719,6 +735,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
     DialogFrame(
         title = "解压到",
         subtitle = d.archive.fileName?.toString() ?: "",
+        rawSubtitle = true,
         icon = Icons.Rounded.Download,
         gradient = Color(0xFF3FA2FF) to Color(0xFF1466E8),
         width = 520.dp,
@@ -746,7 +763,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
                 FileTypeBadge(com.looomix.zip361.core.FileKind.ARCHIVE, 32.dp, Icons.Rounded.Archive)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(d.archive.fileName?.toString() ?: "", color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    RawText(d.archive.fileName?.toString() ?: "", color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val archiveSize = runCatching { Files.size(d.archive) }.getOrDefault(0L)
                     Text(
                         "压缩包大小 ${Formats.formatSize(archiveSize)}",
@@ -828,13 +845,14 @@ private fun InfoContent(state: AppState, d: AppDialog.Info) {
     DialogFrame(
         title = d.title,
         subtitle = d.subtitle,
+        rawTitle = true,
         icon = Icons.Rounded.Info,
         gradient = Color(0xFF6B8AFD) to Color(0xFF3F5EFB),
         width = 540.dp,
         onClose = { state.closeDialog() },
         footer = {
             SoftButton("复制信息", icon = Icons.Rounded.ContentCopy, onClick = {
-                copyText(d.rows.joinToString("\n") { "${it.first}：${it.second}" })
+                copyText(d.rows.joinToString("\n") { "${it.first}: ${it.second}" })
                 state.toast("信息已复制到剪贴板", ToastKind.SUCCESS)
             })
             Spacer(Modifier.width(10.dp))
@@ -844,8 +862,8 @@ private fun InfoContent(state: AppState, d: AppDialog.Info) {
         Column {
             d.rows.forEachIndexed { index, (label, value) ->
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-                    Text(label, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.width(116.dp))
-                    Text(value, color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), lineHeight = 18.sp)
+                    RawText(label, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.width(116.dp))
+                    RawText(value, color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), lineHeight = 18.sp)
                 }
                 if (index != d.rows.lastIndex) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border.copy(alpha = 0.55f)))
@@ -891,7 +909,9 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
     val name = d.entry.path.substringAfterLast('/')
     DialogFrame(
         title = name,
-        subtitle = "内置预览 · ${Formats.formatSize(d.entry.size)} · 来自 ${d.archive.fileName}",
+        subtitle = I18n.translate("内置预览 · ${Formats.formatSize(d.entry.size)} · 来自 ${d.archive.fileName}"),
+        rawTitle = true,
+        rawSubtitle = true,
         icon = Icons.Rounded.Visibility,
         gradient = Color(0xFFA67CFF) to Color(0xFF6E44E8),
         width = 760.dp,
@@ -986,7 +1006,9 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
                     }
                     ext in previewTextExts -> {
                         val fullText = remember(bytes) { decodePreviewText(bytes) }
-                        val shown = if (fullText.length > 150_000) fullText.take(150_000) + "\n\n…… 内容过长，仅显示前 150000 个字符 …" else fullText
+                        val shown = if (fullText.length > 150_000) {
+                            fullText.take(150_000) + I18n.translate("\n\n…… 内容过长，仅显示前 150000 个字符 …")
+                        } else fullText
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -998,12 +1020,13 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
                                 .padding(14.dp)
                         ) {
                             SelectionContainer {
-                                Text(shown, color = colors.textPrimary, fontSize = 12.sp, lineHeight = 19.sp, fontFamily = FontFamily.Monospace)
+                                RawText(shown, color = colors.textPrimary, fontSize = 12.sp, lineHeight = 19.sp, fontFamily = FontFamily.Monospace)
                             }
                         }
                     }
                     else -> {
-                        val previewType = if (ext.isBlank()) "此类型" else "${ext.uppercase()} 类型"
+                        val previewType = if (ext.isBlank()) I18n.translate("此类型")
+                        else I18n.translate("${ext.uppercase(Locale.ROOT)} 类型")
                         PreviewNotice(
                             icon = Icons.Rounded.InsertDriveFile,
                             title = "暂不支持内置预览 $previewType",
@@ -1259,11 +1282,11 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
             else -> colors.warning
         }
         val statusTitle = when {
-            validating -> "正在校验自定义 7z 内核…"
-            engineError != null -> "自定义 7z 校验失败，请修正后重试"
-            dirty -> if (customTrim.isEmpty()) "将恢复使用内置 7-Zip 内核（保存后生效）"
-            else "自定义路径已修改，保存后会立即校验"
-            else -> currentEngine?.message ?: "正在检测 7-Zip 内核…"
+            validating -> I18n.translate("正在校验自定义 7z 内核…")
+            engineError != null -> I18n.translate("自定义 7z 校验失败，请修正后重试")
+            dirty -> I18n.translate(if (customTrim.isEmpty()) "将恢复使用内置 7-Zip 内核（保存后生效）"
+            else "自定义路径已修改，保存后会立即校验")
+            else -> currentEngine?.localizedMessage() ?: I18n.translate("正在检测 7-Zip 内核…")
         }
         val statusDetail = when {
             engineError != null -> customTrim
@@ -1283,9 +1306,9 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
                 Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(dotColor))
                 Spacer(Modifier.width(7.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(statusTitle, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    RawText(statusTitle, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     if (!statusDetail.isNullOrBlank()) {
-                        Text(statusDetail, color = colors.textMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        RawText(statusDetail, color = colors.textMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (statusOk) {
@@ -1490,7 +1513,7 @@ fun TaskDialog(state: AppState, task: TaskState) {
                 Column(Modifier.weight(1f)) {
                     Text(task.title, color = colors.textPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(2.dp))
-                    Text(task.subtitle, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    RawText(task.subtitle, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.height(18.dp))

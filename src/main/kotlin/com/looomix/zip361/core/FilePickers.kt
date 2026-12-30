@@ -1,5 +1,6 @@
 package com.looomix.zip361.core
 
+import java.util.Locale
 import java.awt.Component
 import java.awt.Desktop
 import java.net.URI
@@ -61,7 +62,7 @@ object FilePickers {
                 name = initial.fileName?.toString()?.trim().orEmpty().ifBlank { "archive" }
                 target = target.resolveSibling(name)
             }
-            if (extension.isNotBlank() && !name.lowercase().endsWith(".${extension.lowercase()}")) {
+            if (extension.isNotBlank() && !name.lowercase(Locale.ROOT).endsWith(".${extension.lowercase(Locale.ROOT)}")) {
                 target = target.resolveSibling("$name.$extension")
             }
             target

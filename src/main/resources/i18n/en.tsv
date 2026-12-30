@@ -481,3 +481,10 @@ TAR.ZST 压缩包	TAR.ZST archive
 暂不支持内置预览 {0}	Built-in preview is not supported for {0}
 未知版本	Unknown version
 此类型	this type
+详细信息：	Details: 
+{0} 文件	{0} file
+{0} 压缩包	{0} archive
+确定要从 “{0}” 中删除以下 {1} 个项目吗？	Delete the following {1} items from “{0}”?
+所选项目中的文件夹及其中的所有内容都会被删除。	Folders among the selected items and all of their contents will be deleted.
+已删除 {0} 个项目	Deleted {0} items
+{0} 个项目	{0} items

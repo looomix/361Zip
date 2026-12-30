@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerIcon
 import com.looomix.zip361.core.FileKind
 import com.looomix.zip361.core.Formats
+import com.looomix.zip361.core.I18n
 import com.looomix.zip361.core.Location
 import com.looomix.zip361.core.PathKeys
 import com.looomix.zip361.core.Platform
@@ -100,7 +101,7 @@ fun Sidebar(state: AppState) {
                 quickLinks.forEach { link ->
                     val selected = (state.location as? Location.Fs)?.dir == link.path
                     SideItem(
-                        label = link.label,
+                        label = I18n.translate(link.label),
                         icon = link.icon,
                         gradient = link.gradient,
                         selected = selected,
@@ -165,13 +166,13 @@ fun Sidebar(state: AppState) {
                     SectionTitle("设备与磁盘")
                     roots.forEach { root ->
                         val label = if (root.toString().length >= 2 && root.toString()[1] == ':') {
-                            "本地磁盘 (${root.toString().take(2)})"
-                        } else if (root.toString() == "/") "根目录 (/)" else root.toString()
+                            I18n.translate("本地磁盘 (${root.toString().take(2)})")
+                        } else if (root.toString() == "/") I18n.translate("根目录 (/)") else root.toString()
                         val subtitle = runCatching {
                             val file = root.toFile()
                             val total = file.totalSpace
                             val free = file.usableSpace
-                            if (total > 0) "可用 ${Formats.formatSize(free)} / ${Formats.formatSize(total)}" else null
+                            if (total > 0) I18n.translate("可用 ${Formats.formatSize(free)} / ${Formats.formatSize(total)}") else null
                         }.getOrNull()
                         val selected = (state.location as? Location.Fs)?.dir == root
                         SideItem(
@@ -235,9 +236,9 @@ private fun SideItem(
                 Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
             }
             Spacer(Modifier.width(9.dp))
-            AppTooltip(if (subtitle != null) "$label\n$subtitle" else label, Modifier.weight(1f)) {
+            AppTooltip(if (subtitle != null) "$label\n$subtitle" else label, Modifier.weight(1f), localized = false) {
                 Column(Modifier.fillMaxWidth()) {
-                    Text(
+                    RawText(
                         label,
                         color = if (selected) colors.primary else colors.textPrimary,
                         fontSize = 12.5.sp,
@@ -246,7 +247,7 @@ private fun SideItem(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (subtitle != null) {
-                        Text(subtitle, color = colors.textMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        RawText(subtitle, color = colors.textMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -288,11 +289,11 @@ private fun RecentItem(
     ) {
         FileTypeBadge(FileKind.ARCHIVE, 24.dp, Icons.Rounded.Archive)
         Spacer(Modifier.width(8.dp))
-        AppTooltip(fullPath, Modifier.weight(1f)) {
+        AppTooltip(fullPath, Modifier.weight(1f), localized = false) {
             Column(Modifier.fillMaxWidth()) {
-                Text(name, color = if (selected) colors.primary else colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RawText(name, color = if (selected) colors.primary else colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, color = colors.textMuted, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    RawText(subtitle, color = colors.textMuted, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

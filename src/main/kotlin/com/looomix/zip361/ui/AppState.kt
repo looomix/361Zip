@@ -179,6 +179,8 @@ class AppState(
     private val loadedWithPassword = ConcurrentHashMap<String, String>()
 
     private var loadJob: Job? = null
+    private var loadSeq = 0
+    private var taskRunId = 0
     private var prepJob: Job? = null
     private var prepSeq = 0
     private var toastJob: Job? = null
@@ -242,7 +244,7 @@ class AppState(
     val isBusy: Boolean get() = loading || preparing || task != null
 
     private fun matchesFilter(item: UiItem, q: String): Boolean =
-        SearchQuery.matches(item.name, item.typeLabel, q)
+        SearchQuery.matches(item.name, I18n.translate(item.typeLabel), q)
 
     private val visibleItemsState = derivedStateOf {
         val q = filter
@@ -288,7 +290,7 @@ class AppState(
         get() = location is Location.Archive && selectedItem?.isDirectory == false && !loading && task == null
 
     val canDelete: Boolean
-        get() = location is Location.Archive && selectedItem?.entry != null && !loading && task == null
+        get() = location is Location.Archive && selectedItems.any { it.entry != null } && !loading && task == null
 
     val canInfo: Boolean
         get() = (location is Location.Archive) || selectedItem != null
@@ -298,7 +300,7 @@ class AppState(
         val c = when (spec.field) {
             SortField.NAME -> Formats.naturalCompare(a.name, b.name)
             SortField.SIZE -> a.size.compareTo(b.size).let { if (it == 0) Formats.naturalCompare(a.name, b.name) else it }
-            SortField.TYPE -> Formats.naturalCompare(a.typeLabel, b.typeLabel).let { if (it == 0) Formats.naturalCompare(a.name, b.name) else it }
+            SortField.TYPE -> Formats.naturalCompare(I18n.translate(a.typeLabel), I18n.translate(b.typeLabel)).let { if (it == 0) Formats.naturalCompare(a.name, b.name) else it }
             SortField.DATE -> (a.modified ?: 0L).compareTo(b.modified ?: 0L).let { if (it == 0) Formats.naturalCompare(a.name, b.name) else it }
         }
         if (spec.ascending) c else -c
@@ -312,13 +314,19 @@ class AppState(
 
     // ------------------------------------------------------------------ filter & selection
 
+    private fun reconcileSelection(availableKeys: Set<String>) {
+        selectedKeys.retainAll { it in availableKeys }
+        val primary = selectedKey
+        if (primary == null || primary !in availableKeys) {
+            selectedKey = selectedKeys.lastOrNull()
+        } else if (primary !in selectedKeys) {
+            selectedKeys.add(primary)
+        }
+    }
+
     fun updateFilter(q: String) {
         filter = q
-        val visibleKeys = visibleItems.map { it.key }.toSet()
-        selectedKeys.retainAll { it in visibleKeys }
-        if (selectedKey != null && selectedKey !in visibleKeys) {
-            selectedKey = selectedKeys.lastOrNull()
-        }
+        reconcileSelection(visibleItems.map { it.key }.toSet())
     }
 
     fun requestFilterFocus() {
@@ -327,8 +335,7 @@ class AppState(
 
     fun clearFilterAndBlur() {
         filter = ""
-        val key = selectedKey
-        if (key != null && items.none { it.key == key }) selectOnly(null)
+        reconcileSelection(items.map { it.key }.toSet())
         filterBlurTick++
     }
 
@@ -415,8 +422,8 @@ class AppState(
         val currentIndex = visibleItems.indexOfFirst { it.key == selectedKey }
         val ordered = if (currentIndex < 0) visibleItems else
             visibleItems.drop(currentIndex + 1) + visibleItems.take(currentIndex + 1)
-        val match = ordered.firstOrNull { it.name.lowercase(Locale.getDefault()).startsWith(query) }
-            ?: visibleItems.firstOrNull { it.name.lowercase(Locale.getDefault()).contains(query) }
+        val match = ordered.firstOrNull { it.name.lowercase(Locale.ROOT).startsWith(query) }
+            ?: visibleItems.firstOrNull { it.name.lowercase(Locale.ROOT).contains(query) }
         if (match != null) selectOnly(match.key)
     }
 
@@ -480,9 +487,10 @@ class AppState(
         return true
     }
 
-    fun navigateTo(target: Location) {
+    fun navigateTo(target: Location, selectAfter: String? = null) {
         if (blockNavigationDuringTask()) return
         if (target == location) {
+            pendingSelect = selectAfter
             loadCurrent()
             return
         }
@@ -491,7 +499,7 @@ class AppState(
         location = target
         selectOnly(null)
         filter = ""
-        pendingSelect = null
+        pendingSelect = selectAfter
         if (target is Location.Archive) addRecent(target.archive)
         loadCurrent()
     }
@@ -539,6 +547,7 @@ class AppState(
         location = prev
         selectOnly(null)
         filter = ""
+        pendingSelect = null
         loadCurrent()
     }
 
@@ -550,6 +559,7 @@ class AppState(
         location = next
         selectOnly(null)
         filter = ""
+        pendingSelect = null
         loadCurrent()
     }
 
@@ -577,6 +587,7 @@ class AppState(
     fun loadCurrent() {
         if (task != null || preparing) return
         val loc = location
+        val seq = ++loadSeq
         loadJob?.cancel()
         listService.cancelCurrent()
         loading = true
@@ -604,17 +615,16 @@ class AppState(
                     LoadResult.Failure(t)
                 }
             }
-            if (location != loc) return@launch
+            if (seq != loadSeq || location != loc) return@launch
             loading = false
             when (result) {
                 is LoadResult.Success -> {
                     items = result.items
                     currentListing = result.listing
-                    val key = selectedKey
-                    if (key != null && result.items.none { it.key == key }) selectedKey = null
+                    reconcileSelection(result.items.map { it.key }.toSet())
                     pendingSelect?.let { pending ->
                         pendingSelect = null
-                        if (result.items.any { it.key == pending }) selectedKey = pending
+                        if (result.items.any { it.key == pending }) selectOnly(pending)
                     }
                 }
                 is LoadResult.Failure -> {
@@ -976,12 +986,12 @@ class AppState(
         }
         val baseDir = if (abs.size == 1) abs[0].parent ?: currentDir else currentDir
         val defaultName = if (abs.size == 1) {
-            val fileName = abs[0].fileName?.toString() ?: "压缩包"
+            val fileName = abs[0].fileName?.toString() ?: I18n.translate("压缩包")
             val stem = Formats.stripArchiveExtension(fileName)
-            val suffix = if (!abs[0].toFile().isDirectory && Formats.isArchiveName(fileName)) "_压缩" else ""
-            (stem + suffix).ifBlank { "压缩包" }
+            val suffix = if (!abs[0].toFile().isDirectory && Formats.isArchiveName(fileName)) I18n.translate("_压缩") else ""
+            (stem + suffix).ifBlank { I18n.translate("压缩包") }
         } else {
-            "压缩包_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+            I18n.translate("压缩包_") + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
         }
         val fmt = settings.defaultFormat
         val out = nextAvailablePath(baseDir, defaultName, fmt.ext)
@@ -1029,22 +1039,22 @@ class AppState(
         val withExt = withExtension(outPath, form.format)
         if (Files.isDirectory(withExt)) return "输出位置已存在同名文件夹：$withExt，请更换文件名。"
         PathPreflight.outputWritable(withExt)?.let { return it }
-        if (absSources.any { it == outPath || it == withExt }) return "输出文件不能和要压缩的源文件相同。"
-        if (absSources.any { src -> Files.isDirectory(src) && (outPath.startsWith(src) || withExt.startsWith(src)) }) {
+        if (absSources.any { it == withExt }) return "输出文件不能和要压缩的源文件相同。"
+        if (absSources.any { src -> Files.isDirectory(src) && withExt.startsWith(src) }) {
             return "输出文件不能保存在要压缩的文件夹内部，请选择其他保存位置。"
         }
         val mixedDirs = absSources.mapNotNull { it.parent }.distinct().size > 1
         if (mixedDirs) {
             fun key(p: Path): String {
                 val n = p.fileName?.toString().orEmpty()
-                return if (Platform.isWindows) n.lowercase() else n
+                return if (Platform.isWindows) n.lowercase(Locale.ROOT) else n
             }
             val duplicate = absSources.groupBy(::key).values.firstOrNull { it.size > 1 }
             if (duplicate != null) {
                 return "所选项目来自不同文件夹，但存在同名项目“${duplicate.first().fileName}”。请重命名其中一个后再压缩，或分别压缩。"
             }
         }
-        if (form.password.isNotEmpty() && form.password != form.confirmPassword) return "两次输入的密码不一致，请重新输入。"
+        if (form.password != form.confirmPassword) return "两次输入的密码不一致，请重新输入。"
         if (form.format == ArchiveFormat.SEVEN_ZIP) {
             val rawVolume = form.volumeSizeMb.trim()
             if (rawVolume.isNotEmpty()) {
@@ -1062,11 +1072,12 @@ class AppState(
         val main = if (Files.isRegularFile(out)) out else out.resolveSibling(out.fileName.toString() + ".001")
         val size = runCatching { Files.size(main) }.getOrDefault(0L)
         val mtime = runCatching { Files.getLastModifiedTime(main).toMillis() }.getOrNull()
+        // Build from separately localized pieces so the user's path never passes through translation.
         val text = buildString {
-            append("目标文件已存在，是否覆盖？\n\n")
+            append(I18n.translate("目标文件已存在，是否覆盖？\n\n"))
             append(main.toAbsolutePath().normalize())
-            append("\n大小：").append(Formats.formatSize(size))
-            if (mtime != null) append(" · 修改时间：").append(Formats.formatDate(mtime))
+            append(I18n.translate("\n大小：")).append(Formats.formatSize(size))
+            append(I18n.translate(" · 修改时间：")).append(Formats.formatDate(mtime))
         }
         return main to text
     }
@@ -1074,7 +1085,7 @@ class AppState(
     fun startCompress(sources: List<Path>, form: CompressForm) {
         val validation = compressValidationError(sources, form)
         if (validation != null) {
-            showAlert("无法压缩", validation)
+            showAlert("无法压缩", I18n.translate(validation))
             return
         }
         val outPath = resolveCompressOutput(form.output) ?: return
@@ -1110,7 +1121,7 @@ class AppState(
 
     private fun withExtension(out: Path, format: ArchiveFormat): Path {
         val name = out.fileName?.toString().orEmpty()
-        val lower = name.lowercase()
+        val lower = name.lowercase(Locale.ROOT)
         val ext = format.ext
         val known = listOf(".zip", ".7z")
         val newName = when {
@@ -1141,14 +1152,14 @@ class AppState(
         val outputArtifact = if (isVolume) out.resolveSibling(out.fileName.toString() + ".001") else out
         runTask(
             title = "正在压缩",
-            subtitle = out.fileName?.toString() ?: "压缩包",
+            subtitle = out.fileName?.toString() ?: I18n.translate("压缩包"),
             block = { progress ->
                 taskService.compress(out, sources, options, password = options.password, replaceExisting = true, onProgress = progress)
             },
             onSuccess = {
                 addRecent(outputArtifact)
                 val size = outputDisplaySize(out, isVolume)
-                val label = if (isVolume) "${out.fileName} 分卷" else out.fileName.toString()
+                val label = if (isVolume) I18n.translate("${out.fileName} 分卷") else out.fileName.toString()
                 val seconds = (lastTaskElapsedMs / 1000).coerceAtLeast(1)
                 toast(
                     "压缩完成：$label（${Formats.formatSize(size)}，${seconds} 秒）",
@@ -1166,7 +1177,7 @@ class AppState(
                 }
             },
             onError = { message ->
-                showAlert("压缩失败", message, "请检查输出目录是否可写、文件是否被占用，以及是否有足够磁盘空间。")
+                showAlert("压缩失败", message, I18n.translate("请检查输出目录是否可写、文件是否被占用，以及是否有足够磁盘空间。"))
             }
         )
     }
@@ -1199,11 +1210,12 @@ class AppState(
                 existingPaths.any { path -> path == name || path.startsWith("$name/") }
             }
             if (collisions.isNotEmpty()) {
+                val message = I18n.translate("压缩包中已存在以下同名项目：\n\n") +
+                    collisions.joinToString("\n") { "• $it" } +
+                    I18n.translate("\n\n继续添加将替换这些同名条目，是否继续？")
                 dialog = AppDialog.Confirm(
                     title = "覆盖压缩包内条目",
-                    message = "压缩包中已存在以下同名项目：\n\n" +
-                        collisions.joinToString("\n") { "• $it" } +
-                        "\n\n继续添加将替换这些同名条目，是否继续？",
+                    message = message,
                     confirmLabel = "覆盖并添加",
                     danger = true,
                     onConfirm = {
@@ -1277,6 +1289,10 @@ class AppState(
         )
     }
 
+    fun cancelConflictCheck() {
+        conflictService.cancelCurrent()
+    }
+
     suspend fun countConflicts(archive: Path, destination: Path, password: String, overwrite: Boolean): Int {
         if (!overwrite) return 0
         return withContext(Dispatchers.IO) {
@@ -1332,13 +1348,13 @@ class AppState(
         }
         if (overwrite && conflictCount != 0) {
             val detail = if (conflictCount > 0) {
-                "目标文件夹中已有 $conflictCount 个同名项目，继续解压将覆盖它们。"
+                I18n.translate("目标文件夹中已有 $conflictCount 个同名项目，继续解压将覆盖它们。")
             } else {
-                "暂时无法确认目标文件夹中的同名项目（压缩包可能需要密码或无法读取）。继续解压仍会覆盖同名内容。"
+                I18n.translate("暂时无法确认目标文件夹中的同名项目（压缩包可能需要密码或无法读取）。继续解压仍会覆盖同名内容。")
             }
             dialog = AppDialog.Confirm(
                 title = "确认覆盖文件",
-                message = "$detail\n\n目标：$destAbs",
+                message = I18n.translate("$detail\n\n目标：$destAbs"),
                 confirmLabel = "覆盖并解压",
                 danger = true,
                 onConfirm = {
@@ -1384,13 +1400,18 @@ class AppState(
         )
     }
 
+    private fun formatSafetyIssues(issues: List<com.looomix.zip361.core.SafetyIssue>): String =
+        issues.joinToString("\n\n") { issue ->
+            "• ${I18n.translate(issue.title)}\n${I18n.translate(issue.detail)}"
+        }
+
     private fun prepareExtraction(
         archive: Path,
         password: String?,
         onReady: (String?) -> Unit
     ) {
         if (!Files.isRegularFile(archive)) {
-            showAlert("无法解压", "压缩包不存在：$archive")
+            showAlert("无法解压", I18n.translate("压缩包不存在：$archive"))
             return
         }
         if (task != null) return
@@ -1454,19 +1475,19 @@ class AppState(
                             prepareExtraction(archive, entered, onReady)
                         })
                     }
-                    is PrepResult.Failed -> showAlert("无法解压", prep.message)
+                    is PrepResult.Failed -> showAlert("无法解压", I18n.translate(prep.message))
                     is PrepResult.Ready -> when {
                         prep.report.hasFatal -> {
                             showAlert(
                                 "已阻止不安全的解压",
-                                "该压缩包包含可能危害系统安全的路径或异常结构，361Zip 已阻止本次解压。",
-                                prep.report.fatals.joinToString("\n\n") { "• ${it.title}\n${it.detail}" }
+                                I18n.translate("该压缩包包含可能危害系统安全的路径或异常结构，361Zip 已阻止本次解压。"),
+                                formatSafetyIssues(prep.report.fatals)
                             )
                         }
                         prep.report.warnings.isNotEmpty() -> {
                             dialog = AppDialog.Confirm(
                                 title = "安全提示",
-                                message = prep.report.warnings.joinToString("\n\n") { "• ${it.title}\n${it.detail}" } + "\n\n确定仍要继续吗？",
+                                message = formatSafetyIssues(prep.report.warnings) + I18n.translate("\n\n确定仍要继续吗？"),
                                 confirmLabel = "仍要继续",
                                 danger = false,
                                 onConfirm = {
@@ -1552,8 +1573,9 @@ class AppState(
                             pendingSelect = dest.toString()
                             loadCurrent()
                         } else {
-                            pendingSelect = dest.toString()
-                            navigateTo(Location.Fs(parent))
+                            // Navigate first, then request selection; navigateTo otherwise clears
+                            // any ambient pendingSelect before loading the new folder.
+                            navigateTo(Location.Fs(parent), selectAfter = dest.toString())
                         }
                     }
                 }
@@ -1595,7 +1617,7 @@ class AppState(
                     testArchive(target)
                 })
             },
-            onError = { message -> showAlert("测试失败", "压缩包可能已损坏或数据不完整。", message) }
+            onError = { message -> showAlert("测试失败", I18n.translate("压缩包可能已损坏或数据不完整。"), message) }
         )
     }
 
@@ -1607,39 +1629,60 @@ class AppState(
             toast("仅支持删除 ZIP / 7Z 压缩包内的条目，其他格式请解压后重新压缩。", ToastKind.WARNING)
             return
         }
-        val item = selectedItem ?: return
-        val entry = item.entry ?: return
+        val targets = selectedItems.filter { it.entry != null }
+        if (targets.isEmpty()) return
+        val entries = targets.mapNotNull { it.entry }
         if (settings.confirmDelete) {
+            val archiveName = loc.archive.fileName?.toString() ?: loc.archive.toString()
+            val message = if (entries.size == 1) {
+                val item = targets[0]
+                buildString {
+                    append(I18n.translate("确定要从 “$archiveName” 中删除 “${item.name}” 吗？"))
+                    if (item.isDirectory) append(I18n.translate("\n该文件夹及其中的所有内容都会被删除。"))
+                    append(I18n.translate("\n此操作不可撤销。"))
+                }
+            } else {
+                val head = I18n.translate("确定要从 “$archiveName” 中删除以下 ${entries.size} 个项目吗？") + "\n\n"
+                val list = entries.take(12).joinToString("\n") { "• ${it.path.substringAfterLast('/')}" }
+                val more = if (entries.size > 12) "\n…" else ""
+                val folderNote = if (entries.any { it.isDirectory }) {
+                    "\n" + I18n.translate("所选项目中的文件夹及其中的所有内容都会被删除。")
+                } else ""
+                head + list + more + folderNote + I18n.translate("\n此操作不可撤销。")
+            }
             dialog = AppDialog.Confirm(
                 title = "删除压缩包内的项目",
-                message = "确定要从 “${loc.archive.fileName}” 中删除 “${item.name}” 吗？" +
-                    (if (item.isDirectory) "\n该文件夹及其中的所有内容都会被删除。" else "") +
-                    "\n此操作不可撤销。",
+                message = message,
                 confirmLabel = "删除",
                 danger = true,
                 onConfirm = {
                     dialog = null
-                    doDelete(loc.archive, entry)
+                    doDelete(loc.archive, entries)
                 }
             )
         } else {
-            doDelete(loc.archive, entry)
+            doDelete(loc.archive, entries)
         }
     }
 
-    private fun doDelete(archive: Path, entry: ArchiveEntry) {
+    private fun doDelete(archive: Path, entries: List<ArchiveEntry>) {
+        if (entries.isEmpty()) return
         val key = archiveKey(archive)
         val pw = archivePasswords[key]
-        val displayName = entry.path.substringAfterLast('/')
+        val single = entries.size == 1
+        val displayName = if (single) entries[0].path.substringAfterLast('/')
+        else I18n.translate("${entries.size} 个项目")
         loadedById.remove(key)
         loadedWithPassword.remove(key)
         runTask(
             title = "正在删除条目",
             subtitle = displayName,
-            block = { progress -> taskService.deleteEntries(archive, listOf(entry), pw, progress) },
+            block = { progress -> taskService.deleteEntries(archive, entries, pw, progress) },
             onSuccess = {
-                toast("已删除 “${entry.path}”", ToastKind.SUCCESS)
-                selectedKey = null
+                if (single) toast("已删除 “${entries[0].path}”", ToastKind.SUCCESS)
+                else toast("已删除 ${entries.size} 个项目", ToastKind.SUCCESS)
+                selectOnly(null)
+                pendingSelect = null
                 loadCurrent()
             },
             onPasswordError = {
@@ -1647,7 +1690,7 @@ class AppState(
                 promptPassword("密码错误", "修改加密压缩包需要正确密码，请重新输入。", onSubmit = { entered ->
                     dialog = null
                     archivePasswords[key] = entered
-                    doDelete(archive, entry)
+                    doDelete(archive, entries)
                 })
             },
             onError = { message -> showAlert("删除失败", message) }
@@ -1661,47 +1704,51 @@ class AppState(
             loc is Location.Archive && sel?.entry != null -> {
                 val e = sel.entry
                 val rows = ArrayList<Pair<String, String>>()
-                rows += "名称" to sel.name
-                rows += "压缩包内路径" to e.path
-                rows += "类型" to (if (e.isDirectory) "文件夹" else Formats.typeLabel(sel.name, false))
+                fun add(label: String, value: String) { rows += I18n.translate(label) to value }
+                add("名称", sel.name)
+                add("压缩包内路径", e.path)
+                add("类型", if (e.isDirectory) I18n.translate("文件夹") else I18n.translate(Formats.typeLabel(sel.name, false)))
                 if (!e.isDirectory) {
-                    rows += "原始大小" to Formats.formatSize(e.size)
-                    e.packedSize?.let { rows += "压缩后大小" to Formats.formatSize(it) }
+                    add("原始大小", Formats.formatSize(e.size))
+                    e.packedSize?.let { add("压缩后大小", Formats.formatSize(it)) }
                 }
-                rows += "修改时间" to Formats.formatDate(e.modifiedMillis)
-                rows += "是否加密" to (if (e.encrypted) "是" else "否")
-                e.crc?.let { rows += "CRC32" to it }
-                e.method?.let { rows += "压缩方法" to it }
-                if (e.attributes.isNotBlank()) rows += "属性" to e.attributes
+                add("修改时间", Formats.formatDate(e.modifiedMillis))
+                add("是否加密", I18n.translate(if (e.encrypted) "是" else "否"))
+                e.crc?.let { add("CRC32", it) }
+                e.method?.let { add("压缩方法", it) }
+                if (e.attributes.isNotBlank()) add("属性", e.attributes)
                 dialog = AppDialog.Info(sel.name, "压缩包条目信息", rows)
             }
             loc is Location.Archive -> {
                 val listing = currentListing
                 val archive = loc.archive
                 val rows = ArrayList<Pair<String, String>>()
-                rows += "文件名" to (archive.fileName?.toString() ?: "")
-                rows += "完整路径" to archive.toString()
-                rows += "压缩格式" to (listing?.formatLabel ?: Formats.formatLabelForArchive(archive))
-                rows += "文件大小" to Formats.formatSize(runCatching { Files.size(archive) }.getOrDefault(0L))
+                fun add(label: String, value: String) { rows += I18n.translate(label) to value }
+                add("文件名", archive.fileName?.toString() ?: "")
+                add("完整路径", archive.toString())
+                val formatLabel = listing?.formatLabel ?: Formats.formatLabelForArchive(archive)
+                add("压缩格式", I18n.translate(formatLabel))
+                add("文件大小", Formats.formatSize(runCatching { Files.size(archive) }.getOrDefault(0L)))
                 listing?.let { l ->
-                    rows += "包含内容" to "${l.fileCount} 个文件，${l.folderCount} 个文件夹"
-                    rows += "解压后大小" to Formats.formatSize(l.totalSize)
+                    add("包含内容", I18n.translate("${l.fileCount} 个文件，${l.folderCount} 个文件夹"))
+                    add("解压后大小", Formats.formatSize(l.totalSize))
                     if (l.totalPacked > 0) {
-                        rows += "压缩包数据" to Formats.formatSize(l.totalPacked)
-                        rows += "压缩率" to Formats.compressRatio(l.totalSize, l.totalPacked)
+                        add("压缩包数据", Formats.formatSize(l.totalPacked))
+                        add("压缩率", Formats.compressRatio(l.totalSize, l.totalPacked))
                     }
-                    if (l.encryptedCount > 0) rows += "加密条目" to "${l.encryptedCount} 个"
+                    if (l.encryptedCount > 0) add("加密条目", I18n.translate("${l.encryptedCount} 个"))
                 }
-                rows += "修改时间" to Formats.formatDate(runCatching { Files.getLastModifiedTime(archive).toMillis() }.getOrNull())
-                dialog = AppDialog.Info(archive.fileName?.toString() ?: "压缩包信息", "压缩包属性", rows)
+                add("修改时间", Formats.formatDate(runCatching { Files.getLastModifiedTime(archive).toMillis() }.getOrNull()))
+                dialog = AppDialog.Info(archive.fileName?.toString() ?: I18n.translate("压缩包信息"), "压缩包属性", rows)
             }
             sel != null -> {
                 val rows = ArrayList<Pair<String, String>>()
-                rows += "名称" to sel.name
-                sel.fsPath?.let { rows += "完整路径" to it.toString() }
-                rows += "类型" to sel.typeLabel
-                if (!sel.isDirectory) rows += "大小" to Formats.formatSize(sel.size)
-                rows += "修改时间" to Formats.formatDate(sel.modified)
+                fun add(label: String, value: String) { rows += I18n.translate(label) to value }
+                add("名称", sel.name)
+                sel.fsPath?.let { add("完整路径", it.toString()) }
+                add("类型", I18n.translate(sel.typeLabel))
+                if (!sel.isDirectory) add("大小", Formats.formatSize(sel.size))
+                add("修改时间", Formats.formatDate(sel.modified))
                 dialog = AppDialog.Info(sel.name, "文件属性", rows)
             }
             else -> toast("请选择要查看信息的项目", ToastKind.INFO)
@@ -1778,6 +1825,16 @@ class AppState(
         dir
     }.getOrNull()
 
+    private fun safeExtractionName(raw: String): String {
+        val base = raw.replace('\\', '/').substringAfterLast('/')
+        val cleaned = if (Platform.isWindows) {
+            base.replace(Regex("[<>:\"|?*\\u0000-\\u001F]"), "_").trim().trimEnd('.', ' ')
+        } else {
+            base.replace('\u0000', '_').trim()
+        }
+        return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") I18n.translate("文件") else cleaned
+    }
+
     private fun uniqueFilePath(dir: Path, name: String): Path {
         val first = dir.resolve(name)
         if (!Files.exists(first)) return first
@@ -1795,7 +1852,7 @@ class AppState(
     fun extractEntryToFile(archive: Path, entry: ArchiveEntry, destinationDir: Path, onDone: (Path?) -> Unit) {
         val key = archiveKey(archive)
         val pw = archivePasswords[key]
-        val name = entry.path.substringAfterLast('/').ifBlank { "文件" }
+        val name = safeExtractionName(entry.path)
         val targetDir = destinationDir.toAbsolutePath().normalize()
         scope.launch {
             var result: Path? = null
@@ -1825,7 +1882,7 @@ class AppState(
                         extractEntryToFile(archive, entry, targetDir, onDone)
                     })
                 }
-                errorText != null -> showAlert("提取失败", errorText ?: "无法提取该文件")
+                errorText != null -> showAlert("提取失败", I18n.translateMessage(errorText ?: "无法提取该文件"))
                 else -> onDone(result)
             }
         }
@@ -1968,7 +2025,7 @@ class AppState(
             if (dialog is AppDialog.Confirm) return
             dialog = AppDialog.Confirm(
                 title = "任务进行中",
-                message = "当前有任务正在进行，退出将取消任务并清理未完成的临时文件，目标位置会保持原样。",
+                message = I18n.translate("当前有任务正在进行，退出将取消任务并清理未完成的临时文件，目标位置会保持原样。"),
                 confirmLabel = "取消任务并退出",
                 danger = true,
                 onConfirm = {
@@ -2016,6 +2073,7 @@ class AppState(
         preparing = false
         cancelRequested = false
         exitCallback = null
+        val runId = ++taskRunId
         val started = System.currentTimeMillis()
         task = TaskState(title = title, subtitle = subtitle, percent = 0, message = "正在准备…", startedAt = started, indeterminate = true)
         scope.launch {
@@ -2028,6 +2086,8 @@ class AppState(
                         val indeterminateNow = !sawDeterminate || normalized >= 100
                         val label = msg.takeIf { it.isNotBlank() }
                         scope.launch(Dispatchers.Main) {
+                            // Ignore callbacks queued after this task finished or a new task started.
+                            if (runId != taskRunId) return@launch
                             val current = task ?: return@launch
                             task = current.copy(
                                 percent = if (normalized > 0) normalized else current.percent,
@@ -2042,6 +2102,7 @@ class AppState(
                 }
             }
             lastTaskElapsedMs = System.currentTimeMillis() - started
+            taskRunId++
             task = null
             val pendingExit = exitCallback
             exitCallback = null
@@ -2076,9 +2137,10 @@ class AppState(
     fun requestCancelTask() {
         val current = task ?: return
         if (dialog is AppDialog.Confirm) return
+        val taskTitle = I18n.translate(current.title)
         dialog = AppDialog.Confirm(
             title = "取消任务",
-            message = "确定要取消 “${current.title}” 吗？\n已生成的部分文件会被自动清理，目标位置保持原样。",
+            message = I18n.translate("确定要取消 “$taskTitle” 吗？\n已生成的部分文件会被自动清理，目标位置保持原样。"),
             confirmLabel = "取消任务",
             cancelLabel = "继续任务",
             danger = true,

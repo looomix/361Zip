@@ -18,14 +18,30 @@ enum class AppLanguage(
     ES("es", "Español"),
     AR("ar", "العربية", isRtl = true);
 
+    val locale: Locale
+        get() = Locale.forLanguageTag(
+            when (this) {
+                ZH_CN -> "zh-CN"
+                ZH_TW -> "zh-TW"
+                EN -> "en"
+                KO -> "ko"
+                JA -> "ja"
+                RU -> "ru"
+                DE -> "de"
+                FR -> "fr"
+                ES -> "es"
+                AR -> "ar"
+            }
+        )
+
     companion object {
         fun fromCode(code: String?): AppLanguage? =
             entries.firstOrNull { it.code.equals(code?.trim(), ignoreCase = true) || it.name.equals(code?.trim(), ignoreCase = true) }
 
         fun systemDefault(): AppLanguage {
             val locale = Locale.getDefault()
-            val lang = locale.language.lowercase()
-            val country = locale.country.uppercase()
+            val lang = locale.language.lowercase(Locale.ROOT)
+            val country = locale.country.uppercase(Locale.ROOT)
             return when (lang) {
                 "zh" -> if (country in setOf("TW", "HK", "MO")) ZH_TW else ZH_CN
                 "ko" -> KO

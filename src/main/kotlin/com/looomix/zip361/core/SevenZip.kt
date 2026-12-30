@@ -1,5 +1,6 @@
 package com.looomix.zip361.core
 
+import java.util.Locale
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -19,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 object Platform {
-    val isWindows: Boolean = System.getProperty("os.name").lowercase().contains("win")
+    val isWindows: Boolean = System.getProperty("os.name").lowercase(Locale.ROOT).contains("win")
 
     val appDataDir: Path by lazy {
         val home = Paths.get(System.getProperty("user.home"))
@@ -38,7 +39,7 @@ object Platform {
 internal fun localizeProgressMessage(raw: String): String {
     val text = raw.trim()
     if (text.isEmpty()) return ""
-    val lower = text.lowercase()
+    val lower = text.lowercase(Locale.ROOT)
     return when {
         lower.contains("scanning") -> "正在分析文件…"
         lower.contains("extracting") -> "正在解压…"
@@ -69,6 +70,18 @@ class SevenZipRunner(val binary: Path) {
         }
     }
 
+    /**
+     * Registers the running process and honors a cancellation that arrived before the process
+     * handle was published. Without this check a cancel between start() and current.set() would
+     * let the whole operation run to completion despite returning a cancelled result.
+     */
+    private fun attach(process: Process) {
+        current.set(process)
+        if (cancelled.get()) {
+            runCatching { process.destroyForcibly() }
+        }
+    }
+
     fun run(
         args: List<String>,
         onProgress: ((Int, String) -> Unit)? = null,
@@ -87,7 +100,7 @@ class SevenZipRunner(val binary: Path) {
         } catch (e: Exception) {
             return RunResult(127, "无法启动 7-Zip 内核：${e.message}", false)
         }
-        current.set(process)
+        attach(process)
         runCatching { process.outputStream.close() }
 
         val tail = StringBuilder()
@@ -188,7 +201,7 @@ class SevenZipRunner(val binary: Path) {
         } catch (e: Exception) {
             return CaptureResult(127, "无法启动 7-Zip 内核：${e.message}".toByteArray(StandardCharsets.UTF_8))
         }
-        current.set(process)
+        attach(process)
         runCatching { process.outputStream.close() }
         val out = ByteArrayOutputStream()
         val overflow = AtomicBoolean(false)
@@ -248,7 +261,7 @@ class SevenZipRunner(val binary: Path) {
         } catch (e: Exception) {
             return RunResult(127, "无法启动 7-Zip 内核：${e.message}", false)
         }
-        current.set(process)
+        attach(process)
         runCatching { process.outputStream.close() }
         val errBytes = ByteArrayOutputStream()
         val errThread = Thread {
@@ -318,7 +331,6 @@ object SevenZipEngine {
         if (bundled != null) attempts.add(bundled to "内置")
         for (p in pathCandidates()) attempts.add(p to "系统")
 
-        val tried = ArrayList<String>()
         for ((path, source) in attempts) {
             if (!Files.isRegularFile(path)) continue
             val version = probeVersion(path)
@@ -331,7 +343,6 @@ object SevenZipEngine {
                     message = "7-Zip $version · ${source}内核"
                 )
             }
-            tried.add(path.toString())
         }
         return EngineStatus(
             available = false,

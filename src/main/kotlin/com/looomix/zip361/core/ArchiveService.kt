@@ -1,5 +1,6 @@
 package com.looomix.zip361.core
 
+import java.util.Locale
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -57,15 +58,22 @@ object StagingRegistry {
             runCatching {
                 if (!Files.exists(registryFile)) return
                 val lines = Files.readAllLines(registryFile, StandardCharsets.UTF_8)
+                val remaining = ArrayList<String>()
                 for (line in lines) {
                     val p = line.trim().takeIf { it.isNotEmpty() } ?: continue
                     val path = runCatching { Paths.get(p) }.getOrNull() ?: continue
                     // Safety: only delete entries that carry our hidden staging prefix.
-                    if (path.fileName?.toString()?.startsWith(".361zip-") == true) {
-                        deleteTree(path)
-                    }
+                    if (path.fileName?.toString()?.startsWith(".361zip-") != true) continue
+                    deleteTree(path)
+                    // Keep entries that are still locked/in use so the next launch can retry
+                    // instead of silently forgetting a leftover staging folder forever.
+                    if (Files.exists(path)) remaining.add(p)
                 }
-                Files.deleteIfExists(registryFile)
+                if (remaining.isEmpty()) {
+                    Files.deleteIfExists(registryFile)
+                } else {
+                    Files.write(registryFile, remaining, StandardCharsets.UTF_8)
+                }
             }
         }
     }
@@ -115,7 +123,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         if (!Files.isRegularFile(abs)) throw ArchiveException("压缩包不存在或不是文件：$abs")
         val runner = newRunner()
         val res = runner.run(
-            listOf("l", "-slt", "-ba", "-sccUTF-8", "-bd") +
+            listOf("l", "-slt", "-ba", "-spd", "-sccUTF-8", "-bd") +
                 pwArgs(password) + listOf("--", abs.toString())
         )
         if (res.cancelled) throw ArchiveException("操作已取消")
@@ -171,7 +179,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         Files.createDirectories(destDir)
         val runner = newRunner()
         val args = mutableListOf(
-            "x", "-y", "-bsp1", "-sccUTF-8",
+            "x", "-y", "-spd", "-bsp1", "-sccUTF-8",
             if (overwrite) "-aoa" else "-aos",
             "-o$destDir"
         )
@@ -290,7 +298,8 @@ class ArchiveService(private val engineProvider: () -> Path?) {
 
     private fun discardStaging(staging: Path) {
         StagingRegistry.deleteTree(staging)
-        StagingRegistry.unregister(staging)
+        // If a file is still locked, keep the registry entry so the next launch retries cleanup.
+        if (!Files.exists(staging)) StagingRegistry.unregister(staging)
     }
 
     private fun movePath(src: Path, dest: Path) {
@@ -310,7 +319,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         onProgress: ((Int, String) -> Unit)? = null
     ): RunResult {
         if (sources.isEmpty()) throw ArchiveException("没有选择要压缩的文件或文件夹。")
-        val absSources = sources.map { it.toAbsolutePath().normalize() }
+        val absSources = sources.map { it.toAbsolutePath().normalize() }.distinct()
         for (s in absSources) {
             if (!Files.exists(s)) throw ArchiveException("要压缩的项目不存在：$s")
         }
@@ -329,7 +338,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         if (mixed) {
             fun collisionKey(p: Path): String {
                 val name = p.fileName?.toString().orEmpty()
-                return if (Platform.isWindows) name.lowercase() else name
+                return if (Platform.isWindows) name.lowercase(Locale.ROOT) else name
             }
             val duplicate = absSources.groupBy(::collisionKey).values.firstOrNull { it.size > 1 }
             if (duplicate != null) {
@@ -408,6 +417,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             "a",
             "-t${options.format.ext}",
             "-mx=${options.level.mx}",
+            "-spd",
             "-y", "-bsp1", "-sccUTF-8"
         )
         if (!password.isNullOrEmpty()) {
@@ -441,7 +451,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         if (Files.isRegularFile(targetBase)) runCatching { Files.delete(targetBase) }
         val targetName = targetBase.fileName.toString()
         for ((i, part) in parts.withIndex()) {
-            val finalName = targetName + "." + "%03d".format(i + 1)
+            val finalName = targetName + "." + "%03d".format(Locale.ROOT, i + 1)
             val target = outDir.resolve(finalName)
             try {
                 Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -460,14 +470,17 @@ class ArchiveService(private val engineProvider: () -> Path?) {
     private fun listVolumeParts(dir: Path, baseName: String): List<Path> {
         val regex = Regex("^" + Regex.escape(baseName) + "\\.\\d{3,}$")
         return runCatching {
-            Files.list(dir).use { stream -> stream.filter { regex.matches(it.fileName.toString()) }.toList() }
+            Files.list(dir).use { stream ->
+                stream.filter { regex.matches(it.fileName.toString()) }.toList()
+                    .sortedBy { it.fileName.toString().substringAfterLast('.').toIntOrNull() ?: Int.MAX_VALUE }
+            }
         }.getOrDefault(emptyList())
     }
 
     fun test(archive: Path, password: String? = null, onProgress: ((Int, String) -> Unit)? = null): RunResult {
         val abs = archive.toAbsolutePath().normalize()
         val runner = newRunner()
-        val args = mutableListOf("t", "-y", "-bsp1", "-sccUTF-8") + pwArgs(password) + listOf("--", abs.toString())
+        val args = mutableListOf("t", "-y", "-spd", "-bsp1", "-sccUTF-8") + pwArgs(password) + listOf("--", abs.toString())
         val res = runner.run(args, onProgress)
         finishOrThrow(res, if (password.isNullOrEmpty()) "该压缩包已加密，请输入密码。" else "密码错误，请重新输入。")
         return res
@@ -494,17 +507,15 @@ class ArchiveService(private val engineProvider: () -> Path?) {
             // delete can never leave the original archive half-modified.
             Files.copy(abs, tempBase, StandardCopyOption.REPLACE_EXISTING)
             val runner = newRunner()
-            val args = mutableListOf("d", "-y", "-bsp1", "-sccUTF-8").apply {
+            // -spd disables 7-Zip wildcard matching so names containing * or ? are removed exactly.
+            val args = mutableListOf("d", "-y", "-spd", "-bsp1", "-sccUTF-8").apply {
                 addAll(pwArgs(password))
                 addAll(listOf("--", tempBase.toString()))
             }
             for (e in entries) {
-                if (e.isDirectory) {
-                    args += e.rawPath.trimEnd('/', '\\') + "/*"
-                    args += e.rawPath
-                } else {
-                    args += e.rawPath
-                }
+                // For a directory entry 7-Zip deletes the folder recursively when given its own
+                // path; appending "/*" would turn wildcard-like names into unintended matches.
+                args += e.rawPath.trimEnd('/', '\\')
             }
             val res = runner.run(args, onProgress)
             finishOrThrow(res, if (password.isNullOrEmpty()) "该压缩包已加密，请输入密码。" else "密码错误，请重新输入。")
@@ -530,7 +541,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         }
         val abs = archive.toAbsolutePath().normalize()
         val runner = newRunner()
-        val args = mutableListOf("e", "-so", "-y", "-sccUTF-8").apply {
+        val args = mutableListOf("e", "-so", "-spd", "-y", "-sccUTF-8").apply {
             addAll(pwArgs(password))
             addAll(listOf("--", abs.toString(), entry.rawPath))
         }
@@ -570,7 +581,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         val tmp = parent.resolve(".361zip-file-tmp-${UUID.randomUUID()}")
         StagingRegistry.register(tmp)
         val runner = newRunner()
-        val args = mutableListOf("e", "-so", "-y", "-sccUTF-8").apply {
+        val args = mutableListOf("e", "-so", "-spd", "-y", "-sccUTF-8").apply {
             addAll(pwArgs(password))
             addAll(listOf("--", abs.toString(), entry.rawPath))
         }
@@ -671,7 +682,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
 
     companion object {
         fun looksLikePasswordError(output: String): Boolean {
-            val lower = output.lowercase()
+            val lower = output.lowercase(Locale.ROOT)
             return lower.contains("wrong password") ||
                 lower.contains("cannot open encrypted archive") ||
                 lower.contains("can not open encrypted archive") ||
@@ -682,7 +693,7 @@ class ArchiveService(private val engineProvider: () -> Path?) {
         fun cleanError(output: String, fallback: String): String {
             val lines = output.lines().map { it.trim() }.filter { it.isNotEmpty() }
             val preferred = lines.filter { line ->
-                val l = line.lowercase()
+                val l = line.lowercase(Locale.ROOT)
                 l.contains("error") || l.contains("cannot") || l.contains("can not") ||
                     l.contains("unsupported") || l.contains("wrong") || l.contains("no such file") ||
                     l.contains("is not archive") || l.contains("access is denied") || l.contains("headers error")

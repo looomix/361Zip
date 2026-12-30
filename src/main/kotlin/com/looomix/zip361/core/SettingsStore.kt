@@ -1,5 +1,6 @@
 package com.looomix.zip361.core
 
+import java.util.Locale
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -69,7 +70,7 @@ class SettingsStore(
 
         fun boolValue(name: String, default: Boolean): Boolean {
             val raw = get(name) ?: return default
-            return raw.trim().lowercase().toBooleanStrictOrNull()
+            return raw.trim().lowercase(Locale.ROOT).toBooleanStrictOrNull()
                 ?: throw IllegalArgumentException("invalid boolean $name: $raw")
         }
 

@@ -34,8 +34,24 @@ object I18n {
         cache[cacheKey]?.let { return it }
         val result = translateFor(text, lang) ?: if (lang != AppLanguage.EN) translateFor(text, AppLanguage.EN) else null
         val finalValue = result ?: text
+        // Dynamic strings (paths, error messages, toasts) are also cached; keep the cache bounded
+        // so a long-running session cannot grow memory without limit.
+        if (cache.size >= 4096) cache.clear()
         cache[cacheKey] = finalValue
         return finalValue
+    }
+
+    /**
+     * Translates only exact keys and placeholder templates, without the phrase-substitution
+     * fallback. Use for arbitrary error text that may contain user file names, so a file
+     * literally named like a UI key is not rewritten inside the diagnostic message.
+     */
+    fun translateMessage(text: String): String {
+        val lang = current
+        if (lang == AppLanguage.ZH_CN || text.isEmpty()) return text
+        val result = translateFor(text, lang, allowPhrases = false)
+            ?: if (lang != AppLanguage.EN) translateFor(text, AppLanguage.EN, allowPhrases = false) else null
+        return result ?: text
     }
 
     /** Force a translation for a specific language instead of the active one. */
@@ -46,7 +62,7 @@ object I18n {
         return result ?: text
     }
 
-    private fun translateFor(text: String, language: AppLanguage): String? {
+    private fun translateFor(text: String, language: AppLanguage, allowPhrases: Boolean = true): String? {
         if (language == AppLanguage.ZH_CN) return null
         val pack = pack(language)
         pack.exact[text]?.let { return it }
@@ -62,7 +78,7 @@ object I18n {
                 if (idx in values.indices) values[idx].orEmpty() else m.value
             }
         }
-        if (text.any { it.code in 0x4E00..0x9FFF }) {
+        if (allowPhrases && text.any { it.code in 0x4E00..0x9FFF }) {
             var out = text
             var changed = false
             for ((key, value) in pack.phrases) {
@@ -153,4 +169,3 @@ object I18n {
     }
 }
 
-fun tr(text: String): String = I18n.translate(text)
