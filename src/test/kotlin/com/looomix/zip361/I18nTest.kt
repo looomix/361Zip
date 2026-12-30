@@ -39,8 +39,8 @@ class I18nTest {
             I18n.translate("已添加 3 个项目到 demo.7z", AppLanguage.EN)
         )
         // Rare core messages without a dedicated pack fall back to English, never Chinese.
-        val fallback = I18n.translate("磁盘空间不足", AppLanguage.DE)
-        assertEquals("Not enough disk space", fallback)
+        val fallback = I18n.translate("操作失败，但内核未返回更多信息。", AppLanguage.DE)
+        assertEquals("Operation failed, and the engine returned no further details.", fallback)
         assertFalse(fallback.any { it.code in 0x4E00..0x9FFF })
     }
 
