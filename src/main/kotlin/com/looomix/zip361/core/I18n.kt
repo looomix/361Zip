@@ -71,7 +71,7 @@ object I18n {
                     changed = true
                 }
             }
-            if (changed) return out
+            if (changed && out.none { it.code in 0x4E00..0x9FFF }) return out
         }
         return null
     }
