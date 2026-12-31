@@ -176,7 +176,7 @@ fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
             modifier = modifier
                 .size(size)
                 .clip(RoundedCornerShape(size * 0.24f))
-                .background(Brush.linearGradient(listOf(Color(0xFF3FA2FF), Color(0xFF0B4FD8)))),
+                .background(Brush.linearGradient(listOf(Color(0xFF34D399), Color(0xFF08744B)))),
             contentAlignment = Alignment.Center
         ) {
             Text("361", color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.34f).sp)

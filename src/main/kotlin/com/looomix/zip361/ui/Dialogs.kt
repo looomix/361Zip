@@ -183,7 +183,7 @@ private fun DialogFrame(
         Column(
             modifier = Modifier
                 .width(width)
-                .shadow(28.dp, shape, ambientColor = Color(0x330B1B3A), spotColor = Color(0x440B1B3A))
+                .shadow(28.dp, shape, ambientColor = Color(0x33061F15), spotColor = Color(0x44061F15))
                 .clip(shape)
                 .background(colors.surface)
                 .border(1.dp, colors.border, shape)
@@ -346,7 +346,7 @@ private fun PasswordContent(state: AppState, d: AppDialog.Password) {
         title = d.title,
         subtitle = "加密压缩包验证",
         icon = Icons.Rounded.Lock,
-        gradient = Color(0xFF6B8AFD) to Color(0xFF3F5EFB),
+        gradient = Color(0xFF1FBF86) to Color(0xFF0B8058),
         width = 440.dp,
         onClose = { state.closeDialog() },
         footer = {
@@ -492,7 +492,7 @@ private fun CompressContent(state: AppState, d: AppDialog.Compress) {
         title = "新建压缩包",
         subtitle = "共 ${d.sources.size} 个项目，将被打包为一个压缩文件",
         icon = Icons.Rounded.Archive,
-        gradient = Color(0xFF3FA2FF) to Color(0xFF1466E8),
+        gradient = Color(0xFF26C489) to Color(0xFF0A8F5F),
         width = 540.dp,
         onClose = { state.closeDialog() },
         footer = {
@@ -737,7 +737,7 @@ private fun ExtractContent(state: AppState, d: AppDialog.Extract) {
         subtitle = d.archive.fileName?.toString() ?: "",
         rawSubtitle = true,
         icon = Icons.Rounded.Download,
-        gradient = Color(0xFF3FA2FF) to Color(0xFF1466E8),
+        gradient = Color(0xFF26C489) to Color(0xFF0A8F5F),
         width = 520.dp,
         onClose = { state.closeDialog() },
         footer = {
@@ -847,7 +847,7 @@ private fun InfoContent(state: AppState, d: AppDialog.Info) {
         subtitle = d.subtitle,
         rawTitle = true,
         icon = Icons.Rounded.Info,
-        gradient = Color(0xFF6B8AFD) to Color(0xFF3F5EFB),
+        gradient = Color(0xFF1FBF86) to Color(0xFF0B8058),
         width = 540.dp,
         onClose = { state.closeDialog() },
         footer = {
@@ -913,7 +913,7 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
         rawTitle = true,
         rawSubtitle = true,
         icon = Icons.Rounded.Visibility,
-        gradient = Color(0xFFA67CFF) to Color(0xFF6E44E8),
+        gradient = Color(0xFF2CC9A0) to Color(0xFF0B7D5E),
         width = 760.dp,
         onClose = { state.closeDialog() },
         footer = {
@@ -936,7 +936,7 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    CircularProgressIndicator(color = colors.purple, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+                    CircularProgressIndicator(color = colors.primary, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
                     Spacer(Modifier.height(12.dp))
                     Text("正在读取文件内容…", color = colors.textSecondary, fontSize = 12.5.sp)
                 }
@@ -978,7 +978,7 @@ private fun PreviewContent(state: AppState, d: AppDialog.Preview) {
                                     .fillMaxWidth()
                                     .height(430.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF0D1524))
+                                    .background(Color(0xFF0A1A12))
                                     .padding(10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1129,7 +1129,7 @@ private fun SettingsContent(state: AppState, d: AppDialog.Settings) {
         title = "设置",
         subtitle = "361Zip 偏好设置",
         icon = Icons.Rounded.Settings,
-        gradient = Color(0xFF7F90FF) to Color(0xFF4B5FE8),
+        gradient = Color(0xFF16A36B) to Color(0xFF075E40),
         width = 580.dp,
         onClose = { state.closeDialog() },
         footer = {
@@ -1348,7 +1348,7 @@ private fun AboutContent(state: AppState) {
         title = "关于 361Zip",
         subtitle = "开源 · 免费 · 纯净的压缩软件",
         icon = Icons.Rounded.AutoAwesome,
-        gradient = Color(0xFFFFB84D) to Color(0xFFFF7A1A),
+        gradient = Color(0xFF2BC48A) to Color(0xFF0B8F62),
         width = 520.dp,
         onClose = { state.closeDialog() },
         footer = {
@@ -1493,7 +1493,7 @@ fun TaskDialog(state: AppState, task: TaskState) {
         Column(
             modifier = Modifier
                 .width(440.dp)
-                .shadow(28.dp, shape, ambientColor = Color(0x330B1B3A), spotColor = Color(0x440B1B3A))
+                .shadow(28.dp, shape, ambientColor = Color(0x33061F15), spotColor = Color(0x44061F15))
                 .clip(shape)
                 .background(colors.surface)
                 .border(1.dp, colors.border, shape)
@@ -1504,7 +1504,7 @@ fun TaskDialog(state: AppState, task: TaskState) {
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF3FA2FF), Color(0xFF1466E8)))),
+                        .background(Brush.linearGradient(listOf(Color(0xFF26C489), Color(0xFF0A8F5F)))),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Archive, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -1532,8 +1532,8 @@ fun TaskDialog(state: AppState, task: TaskState) {
                         .clip(RoundedCornerShape(4.dp))
                         .background(
                             Brush.horizontalGradient(
-                                if (indeterminate) listOf(Color(0x6638B6FF), Color(0xFF38B6FF), Color(0xFF1466E8), Color(0x661466E8))
-                                else listOf(Color(0xFF38B6FF), Color(0xFF1466E8))
+                                if (indeterminate) listOf(Color(0x6634D399), Color(0xFF34D399), Color(0xFF0A8F5F), Color(0x660A8F5F))
+                                else listOf(Color(0xFF34D399), Color(0xFF0A8F5F))
                             )
                         )
                 )
@@ -1576,10 +1576,10 @@ fun ToastHost(state: AppState) {
         state.setToastHovered(hovered)
     }
     val (icon, tint) = when (toast.kind) {
-        ToastKind.SUCCESS -> Icons.Rounded.CheckCircle to Color(0xFF38D39F)
+        ToastKind.SUCCESS -> Icons.Rounded.CheckCircle to Color(0xFF3DD598)
         ToastKind.ERROR -> Icons.Rounded.ErrorOutline to Color(0xFFFF7A7A)
         ToastKind.WARNING -> Icons.Rounded.WarningAmber to Color(0xFFFFC24A)
-        ToastKind.INFO -> Icons.Rounded.Info to Color(0xFF6AABFF)
+        ToastKind.INFO -> Icons.Rounded.Info to Color(0xFF5ED6B0)
     }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Row(
@@ -1588,7 +1588,7 @@ fun ToastHost(state: AppState) {
                 .widthIn(max = 680.dp)
                 .shadow(18.dp, RoundedCornerShape(12.dp))
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF15233D))
+                .background(Color(0xFF12261D))
                 .hoverable(interaction)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1596,13 +1596,13 @@ fun ToastHost(state: AppState) {
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(toast.text, color = Color(0xFFF2F7FF), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(toast.text, color = Color(0xFFF0FBF5), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (toast.actionLabel != null && toast.onAction != null) {
                 Spacer(Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(7.dp))
-                        .background(Color(0xFF2F7EF0))
+                        .background(Color(0xFF2BC48A))
                         .clickable {
                             toast.onAction.invoke()
                             state.dismissToast()
@@ -1619,7 +1619,7 @@ fun ToastHost(state: AppState) {
                 onClick = { state.dismissToast() },
                 size = 24.dp,
                 iconSize = 13.dp,
-                tint = Color(0xFFB9C8E0),
+                tint = Color(0xFFB5D6C5),
                 hoverBase = Color.White.copy(alpha = 0.12f)
             )
         }

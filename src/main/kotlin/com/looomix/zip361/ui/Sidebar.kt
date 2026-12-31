@@ -66,18 +66,18 @@ fun Sidebar(state: AppState) {
     val home = remember { Paths.get(System.getProperty("user.home")).toAbsolutePath().normalize() }
     val quickLinks = remember(home) {
         val list = ArrayList<QuickLink>()
-        list += QuickLink("主目录", home, Icons.Rounded.Home, Color(0xFF3FA2FF) to Color(0xFF1466E8))
+        list += QuickLink("主目录", home, Icons.Rounded.Home, Color(0xFF34D399) to Color(0xFF0B8F62))
         fun addIfExists(dirName: String, label: String, icon: ImageVector, grad: Pair<Color, Color>) {
             val p = home.resolve(dirName)
             if (Files.isDirectory(p)) list += QuickLink(label, p, icon, grad)
         }
         addIfExists("Desktop", "桌面", Icons.Rounded.FolderOpen, Color(0xFFFFC64D) to Color(0xFFFF981F))
-        addIfExists("Documents", "文档", Icons.Rounded.Description, Color(0xFF4CB9FF) to Color(0xFF1D8FE8))
-        addIfExists("Downloads", "下载", Icons.Rounded.Download, Color(0xFF2FD6A3) to Color(0xFF0EA87A))
-        addIfExists("Pictures", "图片", Icons.Rounded.Image, Color(0xFFB688FF) to Color(0xFF7C4DFF))
+        addIfExists("Documents", "文档", Icons.Rounded.Description, Color(0xFF2DD4BF) to Color(0xFF0E9A7A))
+        addIfExists("Downloads", "下载", Icons.Rounded.Download, Color(0xFF4ADE80) to Color(0xFF16A34A))
+        addIfExists("Pictures", "图片", Icons.Rounded.Image, Color(0xFFA3E635) to Color(0xFF65A30D))
         if (!Platform.isWindows) {
             val root = Paths.get("/")
-            if (list.none { it.path == root }) list += QuickLink("文件系统", root, Icons.Rounded.Storage, Color(0xFF7F90FF) to Color(0xFF4B5FE8))
+            if (list.none { it.path == root }) list += QuickLink("文件系统", root, Icons.Rounded.Storage, Color(0xFF2BC48A) to Color(0xFF08744B))
         }
         list
     }
@@ -179,7 +179,7 @@ fun Sidebar(state: AppState) {
                             label = label,
                             subtitle = subtitle,
                             icon = Icons.Rounded.Storage,
-                            gradient = Color(0xFF7F90FF) to Color(0xFF4B5FE8),
+                            gradient = Color(0xFF2BC48A) to Color(0xFF08744B),
                             selected = selected,
                             onClick = { state.navigateTo(Location.Fs(root)) }
                         )

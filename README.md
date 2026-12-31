@@ -1,14 +1,14 @@
-<p align="center"><img src="assets/logo.png" width="160" alt="361Zip Logo"></p>
+<p align="center"><img src="assets/logo.svg" width="160" alt="361Zip Logo"></p>
 
 <h1 align="center">361Zip</h1>
 
 <p align="center"><b>极速 · 安全 · 纯净</b><br>开源、免费、无广告、无账号、完全本地离线的桌面压缩软件，内置 7-Zip 26.06 内核。</p>
 
 <p align="center">
-  <a href="https://github.com/looomix/361Zip/releases"><img alt="Release" src="https://img.shields.io/github/v/release/looomix/361Zip?display_name=tag&style=for-the-badge&color=1e7afa"></a>
+  <a href="https://github.com/looomix/361Zip/releases"><img alt="Release" src="https://img.shields.io/github/v/release/looomix/361Zip?display_name=tag&style=for-the-badge&color=0fa36b"></a>
   <a href="https://github.com/looomix/361Zip/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/looomix/361Zip/build.yml?style=for-the-badge&label=build"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/looomix/361Zip?style=for-the-badge&color=ff8016"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0b5cff?style=for-the-badge">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0fa36b?style=for-the-badge">
 </p>
 
 361Zip 是一款**开源、免费、无广告、无账号、完全本地离线**的压缩文件管理器。
@@ -172,7 +172,7 @@ GitHub Release 并附上全部产物与 `SHA256SUMS.txt`。
 ```
 361Zip/
 ├── assets/
-│   └── logo.png                             # README 展示品牌 Logo（由 scripts/make_icon.py 生成）
+│   └── logo.svg                             # README 展示品牌 Logo（翠绿矢量版，与脚本生成的图标一致）
 ├── build.gradle.kts                         # Compose Desktop 构建与打包配置
 ├── scripts/
 │   ├── fetch-7zip.sh / fetch-7zip.ps1       # 下载并校验官方 7-Zip 26.06 内核

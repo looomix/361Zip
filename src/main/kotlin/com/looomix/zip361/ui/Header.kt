@@ -345,7 +345,7 @@ fun Toolbar(state: AppState) {
         ToolbarAction(
             label = "解压到",
             icon = Icons.Rounded.Download,
-            gradient = Color(0xFF3FA2FF) to Color(0xFF1466E8),
+            gradient = Color(0xFF20B486) to Color(0xFF0A7C57),
             onClick = { state.extractSelectedArchiveDialog() },
             enabled = target != null && !state.isBusy,
             tooltip = target?.let { "解压 “${it.fileName}” 到…" } ?: "请先选择一个压缩包"
@@ -354,7 +354,7 @@ fun Toolbar(state: AppState) {
         ToolbarAction(
             label = "一键解压",
             icon = Icons.Rounded.Bolt,
-            gradient = Color(0xFFFFA53D) to Color(0xFFFF6A00),
+            gradient = Color(0xFF5DD37A) to Color(0xFF239B55),
             onClick = { state.oneClickExtract() },
             enabled = target != null && !state.isBusy,
             tooltip = target?.let { "一键智能解压 “${it.fileName}”" } ?: "请先选择一个压缩包"
@@ -365,7 +365,7 @@ fun Toolbar(state: AppState) {
         ToolbarAction(
             label = "预览",
             icon = Icons.Rounded.Visibility,
-            gradient = Color(0xFFA67CFF) to Color(0xFF6E44E8),
+            gradient = Color(0xFF34C9A5) to Color(0xFF0E8F78),
             onClick = { state.previewSelected() },
             enabled = state.canPreview,
             tooltip = when {
@@ -396,7 +396,7 @@ fun Toolbar(state: AppState) {
         ToolbarAction(
             label = "信息",
             icon = Icons.Rounded.Info,
-            gradient = Color(0xFF6B8AFD) to Color(0xFF3F5EFB),
+            gradient = Color(0xFF3DBE8B) to Color(0xFF0F8E60),
             onClick = { state.showInfo() },
             enabled = state.canInfo,
             tooltip = "查看压缩包或文件信息"

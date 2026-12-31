@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate 361Zip brand icons (PNG + ICO) using Pillow.
 
-Design: rounded squircle with a deep-sky blue gradient, a bold white "361"
-wordmark and an orange-tipped zipper running underneath, echoing classic
+Design: rounded squircle with a fresh emerald green gradient, a bold white "361"
+wordmark and a golden-tipped zipper running underneath, echoing classic
 archive tools while staying clean and modern.
 """
 import os
@@ -58,18 +58,18 @@ def rounded_mask(size: int, radius: int, inset: int = 0) -> Image.Image:
 
 
 def build_icon() -> Image.Image:
-    # Base gradient: bright sky blue to deep royal blue.
+    # Base gradient: fresh mint green to deep emerald.
     base = gradient_image(
         W,
-        (64, 178, 255), (30, 122, 250),
-        (20, 102, 236), (7, 58, 190)
+        (72, 219, 148), (24, 184, 120),
+        (12, 152, 101), (5, 92, 68)
     ).convert("RGBA")
 
     # Soft glossy highlight at the top-left and a subtle vignette at bottom.
     gloss = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     gd = ImageDraw.Draw(gloss)
     gd.ellipse((-px(320), -px(560), px(860), px(320)), fill=(255, 255, 255, 46))
-    gd.ellipse((px(120), px(760), px(1180), px(1320)), fill=(0, 20, 80, 42))
+    gd.ellipse((px(120), px(760), px(1180), px(1320)), fill=(0, 48, 32, 42))
     gloss = gloss.filter(ImageFilter.GaussianBlur(px(26)))
     base = Image.alpha_composite(base, gloss)
 
@@ -110,7 +110,7 @@ def build_icon() -> Image.Image:
     shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
     for x, ch in centers:
-        sd.text((x, px(410) + px(18)), ch, font=font, fill=(3, 28, 100, 120), anchor="mm")
+        sd.text((x, px(410) + px(18)), ch, font=font, fill=(2, 56, 38, 120), anchor="mm")
     shadow = shadow.filter(ImageFilter.GaussianBlur(px(10)))
     text_layer = Image.alpha_composite(text_layer, shadow)
     td = ImageDraw.Draw(text_layer)
@@ -127,7 +127,7 @@ def build_icon() -> Image.Image:
     s2d = ImageDraw.Draw(shadow2)
     s2d.rounded_rectangle(
         (px(x1), px(zy - band_h / 2 + 12), px(x2), px(zy + band_h / 2 + 12)),
-        radius=px(band_h / 2), fill=(2, 20, 82, 95),
+        radius=px(band_h / 2), fill=(2, 48, 32, 95),
     )
     shadow2 = shadow2.filter(ImageFilter.GaussianBlur(px(14)))
     base = Image.alpha_composite(base, shadow2)
@@ -136,7 +136,7 @@ def build_icon() -> Image.Image:
     zd = ImageDraw.Draw(zip_layer)
     zd.rounded_rectangle(
         (px(x1), px(zy - band_h / 2), px(x2), px(zy + band_h / 2)),
-        radius=px(band_h / 2), fill=(4, 37, 116, 138),
+        radius=px(band_h / 2), fill=(4, 68, 46, 152),
     )
     # Subtle inner top highlight on the groove.
     zd.rounded_rectangle(
@@ -152,41 +152,41 @@ def build_icon() -> Image.Image:
     for i in range(n_teeth):
         cx = left + i * step
         tw, th = 34, 64
-        fill = (255, 255, 255, 245) if i % 2 == 0 else (228, 240, 255, 240)
+        fill = (255, 255, 255, 245) if i % 2 == 0 else (224, 252, 236, 240)
         zd.rounded_rectangle(
             (px(cx - tw / 2), px(zy - th / 2), px(cx + tw / 2), px(zy + th / 2)),
             radius=px(11), fill=fill,
         )
 
-    # Orange zipper pull at the right side.
+    # Golden zipper pull at the right side.
     pull_x1, pull_x2 = 706, 812
     pull_y1, pull_y2 = 660, 902
     pull_shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     psd = ImageDraw.Draw(pull_shadow)
     psd.rounded_rectangle(
         (px(pull_x1 + 6), px(pull_y1 + 16), px(pull_x2 + 6), px(pull_y2 + 16)),
-        radius=px(46), fill=(2, 20, 82, 120),
+        radius=px(46), fill=(2, 48, 32, 120),
     )
     pull_shadow = pull_shadow.filter(ImageFilter.GaussianBlur(px(12)))
     zip_layer = Image.alpha_composite(zip_layer, pull_shadow)
     zd = ImageDraw.Draw(zip_layer)
     zd.rounded_rectangle(
         (px(pull_x1), px(pull_y1), px(pull_x2), px(pull_y2)),
-        radius=px(46), fill=(255, 128, 22, 255),
+        radius=px(46), fill=(255, 190, 46, 255),
     )
     # Glossy top on pull.
     zd.rounded_rectangle(
         (px(pull_x1 + 10), px(pull_y1 + 8), px(pull_x2 - 10), px(pull_y1 + 64)),
-        radius=px(28), fill=(255, 182, 86, 210),
+        radius=px(28), fill=(255, 228, 138, 210),
     )
     # Slot and ring hole.
     zd.rounded_rectangle(
         (px(pull_x1 + 28), px(pull_y1 + 26), px(pull_x2 - 28), px(pull_y2 - 26)),
-        radius=px(24), fill=(255, 246, 235, 255),
+        radius=px(24), fill=(255, 249, 230, 255),
     )
     zd.rounded_rectangle(
         (px(pull_x1 + 36), px(pull_y1 + 48), px(pull_x2 - 36), px(pull_y1 + 112)),
-        radius=px(18), fill=(255, 128, 22, 255),
+        radius=px(18), fill=(255, 190, 46, 255),
     )
     hole_cx = (pull_x1 + pull_x2) / 2
     zd.ellipse(
